@@ -775,6 +775,7 @@ impl Core {
     /// Moves the engine to the position of the live slide. Every engine call is bounded; a hung
     /// one is left to the heartbeat and abandoned.
     fn drive_now(&self, deck_id: &str, epoch: u64, walked: bool) -> Result<(), String> {
+        crate::press_trace::mark("drive_start", deck_id);
         let snap = self.deps.snapshot();
         let Some((shown_deck, s_index, s_step, playback)) = shown_of(&snap.program) else {
             return Ok(());

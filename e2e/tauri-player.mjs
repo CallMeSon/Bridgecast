@@ -152,82 +152,312 @@ function writeNativeDeck(userData, { id, name, srcPptx, slides, distinctFallback
 }
 
 /**
- * Measures 22 presses (11 `next` + 11 `prev`) on a 12-slide deck via CDP `Page.startScreencast`
- * (real composited output window frames) and optional WebGL paint timestamps in the output page.
+ * Installs WebGL2 upload/draw timestamp hooks in a WebView2 page (test-only, no product edits).
+ * Records each `texSubImage2D` -> `drawArrays` pair on `window.__paintLog` using the page's
+ * high-resolution monotonic wall clock (`performance.timeOrigin + performance.now()`).
  */
-async function measurePresses(app, page, label, trackWebgl) {
+async function installPaintHook(targetPage) {
+  await targetPage.evaluate(() => {
+    if (window.__paintHooked) return
+    window.__paintHooked = true
+    window.__paintLog = []
+    window.__pendingUpload = null
+    window.__onPaint = null
+    const now = () => performance.timeOrigin + performance.now()
+    const origSub = WebGL2RenderingContext.prototype.texSubImage2D
+    WebGL2RenderingContext.prototype.texSubImage2D = function (...args) {
+      const start = now()
+      origSub.apply(this, args)
+      window.__pendingUpload = { start, end: now() }
+    }
+    const origDraw = WebGL2RenderingContext.prototype.drawArrays
+    WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+      const drawStart = now()
+      origDraw.apply(this, args)
+      const drawEnd = now()
+      const up = window.__pendingUpload
+      window.__pendingUpload = null
+      window.__paintLog.push({
+        uploadStart: up ? up.start : drawStart,
+        uploadEnd: up ? up.end : drawStart,
+        drawStart,
+        drawEnd
+      })
+      if (window.__onPaint) {
+        const fn = window.__onPaint
+        window.__onPaint = null
+        fn()
+      }
+    }
+  })
+}
+
+/**
+ * Measures 22 presses (11 `next` + 11 `prev`) on a 12-slide deck, breaking down each press
+ * across Rust trace events, WebGL upload/draw in both windows, and optional CDP screencast.
+ */
+async function measurePresses(
+  app,
+  page,
+  label,
+  { trackWebgl = false, screencast = true, trace = false } = {}
+) {
   const hdmiPage = app.raw.context
     .pages()
     .find((p) => p.url().includes('#/output') && !p.url().includes('role=omt'))
   if (!hdmiPage) throw new Error(`${label}: HDMI output page not found`)
 
   if (trackWebgl) {
-    await hdmiPage.evaluate(() => {
-      if (window.__paintHooked) return
-      window.__paintHooked = true
-      window.__lastPaintAt = 0
-      const origDraw = WebGL2RenderingContext.prototype.drawArrays
-      WebGL2RenderingContext.prototype.drawArrays = function (...args) {
-        origDraw.apply(this, args)
-        window.__lastPaintAt = performance.timeOrigin + performance.now()
-      }
-    })
+    await installPaintHook(hdmiPage)
+    await installPaintHook(page)
   }
 
-  const cdp = await hdmiPage.context().newCDPSession(hdmiPage)
+  const ctrlBase = `http://127.0.0.1:${app.raw.ctrlPort}`
+  const clearTrace = async () =>
+    fetch(`${ctrlBase}/e2e/press-trace/clear`, { method: 'POST' }).then((r) => r.json())
+  const takeTrace = async () =>
+    fetch(`${ctrlBase}/e2e/press-trace`).then((r) => r.json())
+
+  let nodeVsRustMs = 0
+  let hdmiDateOffsetMs = 0
+  let opDateOffsetMs = 0
+  if (trace) {
+    const a = performance.timeOrigin + performance.now()
+    const r = await clearTrace()
+    const b = performance.timeOrigin + performance.now()
+    nodeVsRustMs = (a + b) / 2 - r.nowMs
+    hdmiDateOffsetMs = await hdmiPage.evaluate(
+      () => Date.now() - (performance.timeOrigin + performance.now())
+    )
+    opDateOffsetMs = await page.evaluate(
+      () => Date.now() - (performance.timeOrigin + performance.now())
+    )
+  }
+
+  // Record what else is running during this measurement case.
+  const openDecks = await page.evaluate(() => window.api.slideshowStatus()).catch(() => null)
+  const omtDebug = await app.getOmtDebug().catch(() => null)
+  const winUrls = app.raw.context.pages().map((p) => p.url())
+  if (trace) {
+    console.log(
+      `PRESS_CASE_ENV case=${label} screencast=${screencast} openDecks=${JSON.stringify(openDecks?.decks ?? {})} ` +
+        `omtRunning=${omtDebug?.omt?.state ?? 'off'} windows=${JSON.stringify(winUrls)} ` +
+        `clockSkewMs=${JSON.stringify({
+          nodeVsRust: Number(nodeVsRustMs.toFixed(2)),
+          hdmiVsDate: Number(hdmiDateOffsetMs.toFixed(2)),
+          opVsDate: Number(opDateOffsetMs.toFixed(2))
+        })}`
+    )
+  }
+
+  let cdp = null
   const frames = []
-  cdp.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
-    frames.push({ buf: Buffer.from(data, 'base64'), at: metadata.timestamp * 1000 })
-    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
-  })
-  await cdp.send('Page.startScreencast', { format: 'png' })
-  await sleep(300)
+  let prevBuf = null
+  if (screencast) {
+    cdp = await hdmiPage.context().newCDPSession(hdmiPage)
+    cdp.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
+      frames.push({ buf: Buffer.from(data, 'base64'), at: metadata.timestamp * 1000 })
+      cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+    })
+    await cdp.send('Page.startScreencast', { format: 'png' })
+    await sleep(300)
+    prevBuf = await hdmiPage.screenshot({ type: 'png' })
+  }
 
-  const dispatch = (a) => page.evaluate((x) => window.api.dispatch(x), a)
   const samples = []
-  let prevBuf = await hdmiPage.screenshot({ type: 'png' })
-
   const cmds = [...Array(11).fill('next'), ...Array(11).fill('prev')]
   for (let i = 0; i < cmds.length; i++) {
     await sleep(250)
     frames.length = 0
-    if (trackWebgl) await hdmiPage.evaluate(() => (window.__lastPaintAt = 0))
-    const t0 = Date.now()
-    await dispatch({ type: cmds[i] })
-    const tDisp = Date.now() - t0
+    if (trackWebgl) {
+      await hdmiPage.evaluate(() => {
+        window.__paintLog = []
+        window.__pendingUpload = null
+      })
+      await page.evaluate(() => {
+        window.__paintLog = []
+        window.__pendingUpload = null
+      })
+    }
+    if (trace) await clearTrace()
+
+    const t0 = performance.timeOrigin + performance.now()
+    const { jsStart, jsEnd } = await page.evaluate(async (x) => {
+      const s = performance.timeOrigin + performance.now()
+      await window.api.dispatch(x)
+      const e = performance.timeOrigin + performance.now()
+      return { jsStart: s, jsEnd: e }
+    }, { type: cmds[i] })
+    const tDispNode = performance.timeOrigin + performance.now() - t0
 
     let changed = null
-    const deadline = Date.now() + 5000
-    while (Date.now() < deadline) {
-      while (frames.length) {
-        const f = frames.shift()
-        if (f.at >= t0 - 20 && diffFraction(prevBuf, f.buf) > 0.002) {
-          changed = f
-          break
+    if (screencast) {
+      const deadline = Date.now() + 5000
+      while (Date.now() < deadline) {
+        while (frames.length) {
+          const f = frames.shift()
+          if (f.at >= t0 - 20 && diffFraction(prevBuf, f.buf) > 0.002) {
+            changed = f
+            break
+          }
         }
+        if (changed) break
+        await sleep(5)
       }
-      if (changed) break
-      await sleep(5)
+      if (!changed) {
+        throw new Error(`${label}: press ${i + 1}/${cmds.length} (${cmds[i]}) never changed output`)
+      }
+      prevBuf = changed.buf
     }
-    if (!changed) throw new Error(`${label}: press ${i + 1}/${cmds.length} (${cmds[i]}) never changed output`)
-    prevBuf = changed.buf
-    const cMs = Math.max(0, changed.at - t0)
-    let pMs = null
+
+    let hdmiPaints = []
+    let opPaints = []
     if (trackWebgl) {
-      const pAt = await hdmiPage.evaluate(() => window.__lastPaintAt)
-      if (pAt > 0) pMs = Math.max(0, pAt - t0)
+      if (!screencast) {
+        hdmiPaints = await hdmiPage.evaluate(
+          () =>
+            new Promise((resolve) => {
+              if (window.__paintLog.length) return resolve(window.__paintLog)
+              const timer = setTimeout(() => resolve(window.__paintLog), 5000)
+              window.__onPaint = () => {
+                clearTimeout(timer)
+                resolve(window.__paintLog)
+              }
+            })
+        )
+        if (!hdmiPaints.length) {
+          throw new Error(`${label}: press ${i + 1}/${cmds.length} (${cmds[i]}) never painted HDMI`)
+        }
+      } else {
+        hdmiPaints = await hdmiPage.evaluate(() => window.__paintLog)
+      }
+      opPaints = await page.evaluate(() => window.__paintLog)
     }
-    samples.push({ press: i + 1, cmd: cmds[i], compositor: cMs, paint: pMs, dispatch: tDisp })
+
+    const rustEvents = trace ? (await takeTrace()).events ?? [] : []
+    const first = (tag, pred = null) =>
+      rustEvents.find((e) => e.tag === tag && (!pred || pred(e)))?.at ?? null
+    const isOut = (e) => e.detail === 'output' || e.detail.startsWith('output-')
+
+    const dispEnter = first('dispatch_enter')
+    const afterReduce = first('after_reduce')
+    const dispDone = first('dispatch_done')
+    const driveStart = first('drive_start')
+    const cmdSend = first('cmd_send')
+    const cmdReply = first('cmd_reply')
+    const picEvent = first('pic_event')
+    const putStart = first('put_start')
+    const putCopied = first('put_copied')
+    const tellEnqOut = first('tell_enqueued', isOut)
+    const tellPostOut = first('tell_posted', isOut)
+    const tellEnqMain = first('tell_enqueued', (e) => e.detail === 'main')
+    const tellPostMain = first('tell_posted', (e) => e.detail === 'main')
+
+    const hp = hdmiPaints[hdmiPaints.length - 1] ?? null
+    const op = opPaints[opPaints.length - 1] ?? null
+    const diff = (b, a) => (b != null && a != null ? b - a : null)
+
+    samples.push({
+      press: i + 1,
+      cmd: cmds[i],
+      compositor: changed ? Math.max(0, changed.at - t0) : null,
+      paint: hp ? Math.max(0, hp.drawEnd - t0) : null,
+      paintFromJs: hp ? Math.max(0, hp.drawEnd - jsStart) : null,
+      dispatch: tDispNode,
+      dispatchJs: jsEnd - jsStart,
+      parts: {
+        nodeToJs: jsStart - t0,
+        jsToDispatch: diff(dispEnter, jsStart),
+        reduce: diff(afterReduce, dispEnter),
+        emitOutputs: diff(dispDone, afterReduce),
+        dispatchToDrive: diff(driveStart, afterReduce),
+        driveToCmdSend: diff(cmdSend, driveStart),
+        pressToCmdSend: diff(cmdSend, t0),
+        jsToCmdSend: diff(cmdSend, jsStart),
+        cmdToReply: diff(cmdReply, cmdSend),
+        cmdToPicEvent: diff(picEvent, cmdSend),
+        replyToPicEvent: diff(picEvent, cmdReply),
+        eventToPutStart: diff(putStart, picEvent),
+        putCopy: diff(putCopied, putStart),
+        eventToCopied: diff(putCopied, picEvent),
+        copiedToTellEnq: diff(tellEnqOut, putCopied),
+        tellEnqToPost: diff(tellPostOut, tellEnqOut),
+        copiedToSent: diff(tellPostOut, putCopied),
+        sentToUpload: diff(hp?.uploadStart, tellPostOut),
+        webglUpload: diff(hp?.uploadEnd, hp?.uploadStart),
+        webglDraw: diff(hp?.drawEnd, hp?.uploadEnd),
+        sentToDrawn: diff(hp?.drawEnd, tellPostOut),
+        drawnToCompositor: changed && hp ? changed.at - hp.drawEnd : null,
+        opWebgl: diff(op?.drawEnd, op?.uploadStart),
+        mainTellQueue: diff(tellPostMain, tellEnqMain)
+      },
+      counts: {
+        hdmiPaints: hdmiPaints.length,
+        opPaints: opPaints.length,
+        tellOut: rustEvents.filter((e) => e.tag === 'tell_enqueued' && isOut(e)).length
+      }
+    })
   }
 
-  await cdp.send('Page.stopScreencast')
-  await cdp.detach()
+  if (cdp) {
+    await cdp.send('Page.stopScreencast')
+    await cdp.detach()
+  }
+
+  const partSummary = {}
+  if (trace) {
+    const keys = Object.keys(samples[0].parts)
+    for (const k of keys) {
+      const vals = samples.map((s) => s.parts[k]).filter((v) => v !== null)
+      if (vals.length) {
+        const st = summarize(vals)
+        partSummary[k] = {
+          n: st.n,
+          med: Number(st.med.toFixed(2)),
+          p95: Number(st.p95.toFixed(2)),
+          max: Number(st.max.toFixed(2))
+        }
+      }
+    }
+    const maxCounts = {
+      hdmiPaintsMax: Math.max(...samples.map((s) => s.counts.hdmiPaints)),
+      opPaintsMax: Math.max(...samples.map((s) => s.counts.opPaints)),
+      tellOutMax: Math.max(...samples.map((s) => s.counts.tellOut))
+    }
+    console.log(`PRESS_BREAKDOWN case=${label} counts=${JSON.stringify(maxCounts)}`)
+    for (const [k, v] of Object.entries(partSummary)) {
+      console.log(`  PART case=${label} ${k.padEnd(20)} n=${v.n} med=${v.med.toFixed(2)}ms p95=${v.p95.toFixed(2)}ms max=${v.max.toFixed(2)}ms`)
+    }
+  }
+
+  const compVals = samples.map((s) => s.compositor).filter((v) => v !== null)
   const paintVals = samples.map((s) => s.paint).filter((v) => v !== null)
-  const slowest = [...samples].sort((a, b) => b.compositor - a.compositor).slice(0, 3)
+  const paintJsVals = samples.map((s) => s.paintFromJs).filter((v) => v !== null)
+  const sortKey = compVals.length ? 'compositor' : 'paint'
+  const slowest = [...samples]
+    .sort((a, b) => (b[sortKey] ?? 0) - (a[sortKey] ?? 0))
+    .slice(0, 3)
+    .map((s) => ({
+      press: s.press,
+      cmd: s.cmd,
+      compositor: s.compositor != null ? Number(s.compositor.toFixed(1)) : null,
+      paint: s.paint != null ? Number(s.paint.toFixed(1)) : null,
+      dispatch: Number(s.dispatch.toFixed(1)),
+      dispatchJs: Number(s.dispatchJs.toFixed(1)),
+      pressToCmd: s.parts.pressToCmdSend != null ? Number(s.parts.pressToCmdSend.toFixed(1)) : null,
+      cmdToPic: s.parts.cmdToPicEvent != null ? Number(s.parts.cmdToPicEvent.toFixed(1)) : null,
+      evToCopy: s.parts.eventToCopied != null ? Number(s.parts.eventToCopied.toFixed(1)) : null,
+      copyToSent: s.parts.copiedToSent != null ? Number(s.parts.copiedToSent.toFixed(1)) : null,
+      sentToDraw: s.parts.sentToDrawn != null ? Number(s.parts.sentToDrawn.toFixed(1)) : null,
+      drawToComp: s.parts.drawnToCompositor != null ? Number(s.parts.drawnToCompositor.toFixed(1)) : null
+    }))
   return {
-    compositor: summarize(samples.map((s) => s.compositor)),
+    compositor: compVals.length ? summarize(compVals) : null,
     paint: paintVals.length ? summarize(paintVals) : null,
+    paintFromJs: paintJsVals.length ? summarize(paintJsVals) : null,
     dispatch: summarize(samples.map((s) => s.dispatch)),
+    dispatchJs: summarize(samples.map((s) => s.dispatchJs)),
+    parts: partSummary,
     slowest
   }
 }
@@ -286,6 +516,7 @@ const app = await launchApp({
     PPT_SKIP_TOUR: '1',
     PPT_SKIP_HOME: '1',
     BRIDGECAST_PPT_PLAYER: '1',
+    PPT_PRESS_TRACE: '1',
     BRIDGECAST_NATIVE_ROOT: root,
     PPT_OMT_FAKE: '1',
     PPT_OUTPUT_DUMP: path.join(userData, 'dump')
@@ -641,12 +872,16 @@ try {
       isLiveSlide(await hdmiPng())
     )
   }, 20_000)
-  playerBench = await measurePresses(app, page, 'ppt-player', true)
+  playerBench = await measurePresses(app, page, 'full-suite', {
+    trackWebgl: true,
+    screencast: true,
+    trace: true
+  })
   console.log(
     `PLAYER_PRESS_MS compositor: n=${playerBench.compositor.n} min=${playerBench.compositor.min.toFixed(1)} ` +
       `med=${playerBench.compositor.med.toFixed(1)} p95=${playerBench.compositor.p95.toFixed(1)} max=${playerBench.compositor.max.toFixed(1)} | ` +
       `paint: ${playerBench.paint ? `min=${playerBench.paint.min.toFixed(1)} med=${playerBench.paint.med.toFixed(1)} p95=${playerBench.paint.p95.toFixed(1)} max=${playerBench.paint.max.toFixed(1)}` : 'n/a'} | ` +
-      `dispatch_med=${playerBench.dispatch.med.toFixed(1)} | ` +
+      `dispatch_med=${playerBench.dispatch.med.toFixed(1)} dispatch_js_med=${playerBench.dispatchJs.med.toFixed(1)} | ` +
       `slowest=${JSON.stringify(playerBench.slowest)}`
   )
   check(
@@ -660,6 +895,97 @@ try {
 } finally {
   await app.close().catch(() => undefined)
   fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+}
+
+// ---- Isolated single-deck runs: Case 2 (one deck alone, screencast on) & Case 3 (screencast off) ----
+const soloData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-solo-lat-'))
+const soloEventId = randomUUID()
+const soloDeckId = randomUUID()
+writeNativeDeck(soloData, {
+  id: soloDeckId,
+  name: 'Solo 12',
+  srcPptx: twelveSrc,
+  slides: twelveSlides
+})
+fs.writeFileSync(
+  path.join(soloData, 'events.json'),
+  JSON.stringify([{ id: soloEventId, name: 'Solo', deckIds: [soloDeckId] }])
+)
+const soloApp = await launchApp({
+  backend: 'tauri',
+  env: {
+    PPT_SHARE_USER_DATA: soloData,
+    PPT_SKIP_TOUR: '1',
+    PPT_SKIP_HOME: '1',
+    BRIDGECAST_PPT_PLAYER: '1',
+    PPT_PRESS_TRACE: '1',
+    BRIDGECAST_NATIVE_ROOT: root,
+    PPT_OUTPUT_DUMP: path.join(soloData, 'dump')
+  }
+})
+await installConsoleGuard(soloApp)
+try {
+  const sPage = await soloApp.firstWindow()
+  await sPage.waitForSelector('header')
+  const { primaryDisplay: p } = await soloApp.getDisplays()
+  const b = p.bounds
+  await soloApp.setFakeDisplays([
+    { id: p.id, label: 'Display 1', width: b.width, height: b.height, primary: true, bounds: b },
+    {
+      id: OUTPUT_ID,
+      label: 'E2E OUTPUT',
+      width: 1920,
+      height: 1080,
+      primary: false,
+      bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+    }
+  ])
+  await sPage.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), soloDeckId)
+  await sPage.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
+  await until(async () => {
+    const ss = await sPage.evaluate(() => window.api.slideshowStatus())
+    const st = (await sPage.evaluate(() => window.api.getSession())).state
+    return (
+      ss?.decks?.[soloDeckId] === 'ready' &&
+      st.shown?.playback === 'native' &&
+      isLiveSlide(await soloApp.captureWindowPng(HDMI))
+    )
+  }, 20_000)
+  await sPage.evaluate(() => window.api.dispatch({ type: 'goto', index: 0 }))
+  await sleep(300)
+
+  const soloCast = await measurePresses(soloApp, sPage, 'one-deck-screencast', {
+    trackWebgl: true,
+    screencast: true,
+    trace: true
+  })
+  console.log(
+    `SOLO_SCREENCAST_MS compositor: n=${soloCast.compositor.n} min=${soloCast.compositor.min.toFixed(1)} ` +
+      `med=${soloCast.compositor.med.toFixed(1)} p95=${soloCast.compositor.p95.toFixed(1)} max=${soloCast.compositor.max.toFixed(1)} | ` +
+      `paint: min=${soloCast.paint.min.toFixed(1)} med=${soloCast.paint.med.toFixed(1)} p95=${soloCast.paint.p95.toFixed(1)} max=${soloCast.paint.max.toFixed(1)} | ` +
+      `dispatch_med=${soloCast.dispatch.med.toFixed(1)} dispatch_js_med=${soloCast.dispatchJs.med.toFixed(1)} | ` +
+      `slowest=${JSON.stringify(soloCast.slowest)}`
+  )
+
+  await sleep(300)
+  const soloNoCast = await measurePresses(soloApp, sPage, 'one-deck-no-screencast', {
+    trackWebgl: true,
+    screencast: false,
+    trace: true
+  })
+  console.log(
+    `SOLO_NO_SCREENCAST_MS paint: n=${soloNoCast.paint.n} min=${soloNoCast.paint.min.toFixed(1)} ` +
+      `med=${soloNoCast.paint.med.toFixed(1)} p95=${soloNoCast.paint.p95.toFixed(1)} max=${soloNoCast.paint.max.toFixed(1)} | ` +
+      `paint_from_js_med=${soloNoCast.paintFromJs.med.toFixed(1)} max=${soloNoCast.paintFromJs.max.toFixed(1)} | ` +
+      `dispatch_med=${soloNoCast.dispatch.med.toFixed(1)} dispatch_js_med=${soloNoCast.dispatchJs.med.toFixed(1)} | ` +
+      `slowest=${JSON.stringify(soloNoCast.slowest)}`
+  )
+} catch (e) {
+  console.log('FAIL - solo latency breakdown:', e?.stack ?? e)
+  failed++
+} finally {
+  await soloApp.close().catch(() => undefined)
+  fs.rmSync(soloData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }
 
 // ---- Same-run FakeEngine comparison (22 presses on the same 12-slide deck) ----
@@ -709,7 +1035,11 @@ try {
   await until(async () => !!(await fakeApp.captureWindowPng(HDMI)), 10_000)
   await sleep(400)
 
-  const fakeBench = await measurePresses(fakeApp, fPage, 'fake-engine', false)
+  const fakeBench = await measurePresses(fakeApp, fPage, 'fake-engine', {
+    trackWebgl: false,
+    screencast: true,
+    trace: false
+  })
   console.log(
     `FAKE_ENGINE_PRESS_MS compositor: n=${fakeBench.compositor.n} min=${fakeBench.compositor.min.toFixed(1)} ` +
       `med=${fakeBench.compositor.med.toFixed(1)} p95=${fakeBench.compositor.p95.toFixed(1)} max=${fakeBench.compositor.max.toFixed(1)} | ` +

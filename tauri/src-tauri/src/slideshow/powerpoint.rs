@@ -292,6 +292,7 @@ impl Inner {
             }
             Some("picture") => {
                 if let Some(deck_id) = deck {
+                    crate::press_trace::mark("pic_event", &deck_id);
                     (self.on_picture)(&deck_id);
                 }
             }
@@ -541,7 +542,15 @@ impl PptSession {
         if let (Some(b), Value::Object(e)) = (body.as_object_mut(), extra) {
             b.extend(e);
         }
-        live.request(cmd, body, MOVE_TIMEOUT).map(|_| ())
+        let traced = matches!(cmd, "next" | "prev");
+        if traced {
+            crate::press_trace::mark("cmd_send", cmd);
+        }
+        let res = live.request(cmd, body, MOVE_TIMEOUT).map(|_| ());
+        if traced {
+            crate::press_trace::mark("cmd_reply", cmd);
+        }
+        res
     }
 }
 

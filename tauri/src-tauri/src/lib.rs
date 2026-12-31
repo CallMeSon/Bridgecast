@@ -24,6 +24,7 @@ mod permissions;
 mod screen;
 mod popout;
 mod ppt;
+pub(crate) mod press_trace;
 mod protocol;
 #[cfg(windows)]
 mod renderer_watch;
@@ -989,12 +990,26 @@ async fn program_dispatch(
         }
         return Ok(prog);
     }
+    let trace_type = action
+        .get("type")
+        .and_then(Value::as_str)
+        .filter(|t| matches!(*t, "next" | "prev"))
+        .map(ToString::to_string);
+    if let Some(t) = &trace_type {
+        press_trace::mark("dispatch_enter", t);
+    }
     let prog = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.dispatch(action)?;
+        if let Some(t) = &trace_type {
+            press_trace::mark("after_reduce", t);
+        }
         emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
         prog
     };
+    if let Some(t) = &trace_type {
+        press_trace::mark("dispatch_done", t);
+    }
     Ok(prog)
 }
 

@@ -71,13 +71,18 @@ impl Windows for AppWindows {
     }
 
     fn tell(&self, label: &str, message: String) {
+        let trace_label = label.to_string();
         in_window(&self.0, label, move |w| {
             // SAFETY: Plain WebView2 calls on the main thread.
-            unsafe {
+            let res = unsafe {
                 w.controller()
                     .CoreWebView2()?
                     .PostWebMessageAsString(&HSTRING::from(message))
+            };
+            if res.is_ok() {
+                crate::press_trace::mark("tell_posted", &trace_label);
             }
+            res
         });
     }
 }

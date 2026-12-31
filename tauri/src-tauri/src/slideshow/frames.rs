@@ -179,6 +179,7 @@ impl Deck {
                 continue;
             }
             let number = next(numbers);
+            crate::press_trace::mark("tell_enqueued", &v.label);
             windows.tell(
                 &v.label,
                 format!("{} {} {} {number}", v.stream, p.memory_id, p.newest),
@@ -527,6 +528,7 @@ impl FrameHub {
             // SAFETY: `put` allocates `width * height * 4` bytes per place matching `mem.size()`.
             match unsafe { mem.copy_newest(to) } {
                 CopyResult::Copied(n) => {
+                    crate::press_trace::mark("put_copied", deck_id);
                     copied = Some(n);
                     true
                 }
@@ -546,6 +548,7 @@ impl FrameHub {
             if stop.load(Ordering::SeqCst) {
                 return 0;
             }
+            crate::press_trace::mark("put_start", deck_id);
             match self.put_picture(deck_id, stop, mem) {
                 Ok(Some(n)) => return n,
                 Ok(None) => {
@@ -591,6 +594,7 @@ impl FrameHub {
                 thread::sleep(Duration::from_millis(2));
                 continue;
             }
+            crate::press_trace::mark("put_start", deck_id);
             match self.put_picture(deck_id, stop, mem) {
                 Ok(Some(n)) => last_published = n,
                 Ok(None) => {}
