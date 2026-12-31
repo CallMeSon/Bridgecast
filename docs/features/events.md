@@ -8,8 +8,13 @@
 - Acceptance:
   - AC-035.1 Given the console header, then the open events are one tab list named "Open events", one tab per event opened this run, in opening order. [auto: smoke › "open events are a tab list in the header"]
   - AC-035.2 Given 8 tabs are open, when a ninth event opens, then 8 tabs stay and the oldest tab that is neither the new event nor the output's air event is dropped. [none]
-  - AC-035.3 Given an event on air, then its tab carries `data-live` and the tally tag. [auto: smoke › "the on-air event has a live tab"]
-  - AC-035.4 Given the live tab, then its tag is the tally icon with no word and its tooltip reads "<name>, on air. Take it off air first."; any other tab's tooltip is its full name. [none]
+  - AC-035.3 Given an event on air, then its tab carries `data-live` and the on-air mark. [auto: smoke › "the on-air event has a live tab"]
+  - AC-035.4 Given the live tab, then in the place of the × it shows one mark: a filled orange dot
+    when live, else the frozen, black or key visual icon in its colour. Its tooltip reads "<name>,
+    on air. Take it off air first." (", frozen", ", black" or ", key visual" after "on air") and
+    the tab keeps its width on and off air; any other tab's tooltip is its full name.
+    [auto: smoke › "the on-air tab has its mark and no ×"]
+    [auto: smoke › "a tab keeps its width on and off air"]
   - AC-035.5 Given the live tab, then it has no × button. [auto: smoke › "the live tab has no × button"]
   - AC-035.6 Given the live tab focused, when Delete is pressed, then the tab stays and the output keeps its slide. [auto: smoke › "Delete on the live tab leaves the tab and the output alone"]
   - AC-035.7 Given the live tab, when it is middle-clicked, then the tab stays and the output keeps its slide. [auto: smoke › "a middle click on the live tab leaves the tab and the output alone"]
@@ -24,9 +29,17 @@
   - AC-035.16 Given a tab is clicked, then the console shows that event at its saved position. [auto: smoke › "switching back restores the position"]
   - AC-035.17 Given Home is open with an event on air, when "Back to console" is pressed, then the on-air event's console opens; with nothing on air it returns to the current tab's console when that tab is open. [manual: test-checklist › "Home dan tab event (Windows)"]
   - AC-035.18 Given a tab is hovered, then a tooltip shows its full name. [auto: smoke › "an event tab shows its full name in a tooltip"]
-  - AC-035.19 Given the tabs do not fit the list (one pixel of slack), then an "All open events" button appears and its menu lists every open tab; when they fit again the button and the menu go. [auto-blocked: #15]
+  - AC-035.19 Given the tabs do not fit the list (one pixel of slack) after the header's buttons
+    have made room (AC-035.21), then an "All open events" button appears and its menu lists every
+    open tab; when they fit again the button and the menu go. [auto-blocked: #15]
   - AC-035.20 Given the tab list, when the wheel turns vertically over it, then it scrolls sideways. [none]
-  - AC-035.21 Given 8 tabs at 1180 px, then a long name is cut with an ellipsis, the live tag stays, and the overflow menu holds every event. [manual: test-checklist › "Home dan tab event (Windows)"]
+  - AC-035.21 Given several event tabs, then a name shows in full up to 160 px, then an ellipsis.
+    When the tabs do not fit, HDMI, OMT, NDI and Sound lose their word (a warning or an error
+    keeps it), then the canvas button its number, then the row scrolls with the on-air tab in view
+    at the edge and no tab wider than half of the list. Each comes back as soon as there is room.
+    [auto: smoke › "HDMI gives up its word to the tabs, an OMT error keeps its word"]
+    [auto: smoke › "HDMI takes its word back when the tabs fit again"]
+    [manual: test-checklist › "Home dan tab event (Windows)"]
   - AC-035.22 Given a tab focused, then ArrowLeft and ArrowRight move focus around the tabs, Home and End go to the first and last, and Space selects the focused tab. [none]
   - AC-035.23 Given a tab focused, when the arrows or Space are pressed, then the Program slide does not move. [auto: smoke › "arrows and Space on an event tab keep the slide"]
   - AC-035.24 Given a KV, a native slide show or a web page is on air, when another tab is opened or Home is shown, then HDMI and the network receivers keep the same picture. [manual: test-checklist › "Home dan tab event (Windows)"]
@@ -37,14 +50,23 @@
     OMT, NDI, Sound and Canvas; all are on by default and the choice is saved in settings.json. [none]
   - AC-035.29 Given the HDMI, OMT or NDI chip, then its state is the dot only; a word appears for a
     warning or an error. [none]
-  - AC-035.30 Given several event tabs, then a tab that is not selected has its own quiet surface and
-    secondary text with a small gap to the next one, a hovered tab has a stronger surface and primary
-    text, and the selected tab also has the accent line, so it stays the strongest; dark and light.
-    [manual: test-checklist › "Home dan tab event (Windows)"]
-- Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
+  - AC-035.30 Given several event tabs, then a tab has no surface: semibold small text, 12 px
+    between tabs and a 2 px line that lies on the header's bottom line. Not selected is quaternary
+    text, hovered is secondary text with no line, selected is brand text with the orange line;
+    dark and light. [manual: test-checklist › "Home dan tab event (Windows)"]
+  - AC-035.31 Given a window below 1024 px, then on the console and on Home a native select "Open
+    events" stands where the tabs were: every open event (the on-air one with ", on air") and,
+    under a separator, "Close <name>" for the shown event unless it is on air. Beside it is the
+    event on air: its name and mark, which shows it when pressed, or only the mark when it is the
+    shown one. Arrows open the list, and no key pressed in the select reaches the console.
+    [auto: smoke › "at 800 px a select replaces the tabs"]
+    [auto: smoke › "keys in the event select leave the Program and the event alone"]
+- Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/components/EventSelect.tsx, src/renderer/src/components/AirMark.tsx, src/renderer/src/components/header-room.ts, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
 - Tests:
   - src/renderer/src/open-tabs.test.ts
   - src/renderer/src/components/tab-overflow.test.ts
+  - src/renderer/src/components/header-room.test.ts
+  - e2e/smoke.mjs › "keys in the event select leave the Program and the event alone"
   - e2e/smoke.mjs › "the live tab has no × button"
   - e2e/smoke.mjs › "Delete on the live tab leaves the tab and the output alone"
   - e2e/smoke.mjs › "output stays LIVE after switching event"
@@ -56,6 +78,7 @@
   - 2026-11-17 the app always starts on Home; the Home button only opens Home
   - 2026-12-11 header buttons can be hidden, On/Off words removed from the chips; approved by owner
   - 2026-12-28 (owner) tabs that are not selected have a surface of their own instead of looking switched off
+  - 2026-12-31 (owner) underline tabs, one on-air mark in the place of the ×, the header's buttons make room for the names, a select below 1024 px (replaces the 2026-12-28 surfaces)
 
 ### F-036 Home
 - Status: active

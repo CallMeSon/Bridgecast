@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { EventMeta } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
 import { BrandMark } from './BrandMark'
@@ -8,6 +9,8 @@ import { ViewMenu, type ViewMenuProps } from './ViewMenu'
 import { HeaderOutput } from './HeaderOutput'
 import { HeaderButtonsMenu } from './HeaderButtonsMenu'
 import { OffAirButton } from './OffAirButton'
+import { fitHeader } from './header-room'
+import { useMedia } from './use-media'
 import type { OutputSettingsState } from './useOutputSettings'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { HEADER_ICON, headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
@@ -54,8 +57,23 @@ interface Props {
  * update, Settings). It keeps every data hook the e2e suites use.
  */
 export function AppHeader(p: Props): React.JSX.Element {
+  const header = useRef<HTMLElement>(null)
+  const smallUpdate = useMedia('(max-width: 1439px)')
+  // The tab names get their room before paint: after every change of what the header shows,
+  // and when the window's width changes. Layout effects, so this runs before EventTabs
+  // measures its list.
+  useLayoutEffect(() => fitHeader(header.current!))
+  useLayoutEffect(() => {
+    const el = header.current!
+    const fit = (): void => fitHeader(el)
+    const observer = new ResizeObserver(fit)
+    observer.observe(el)
+    // The names are wider once the font is in.
+    void document.fonts.ready.then(fit)
+    return () => observer.disconnect()
+  }, [])
   return (
-    <header className="h-13 gap-1 border-secondary bg-bg-primary px-4">
+    <header ref={header} className="h-13 gap-1 border-secondary bg-bg-primary px-4">
       <span className="brand text-primary" role="img" aria-label="Bridgecast" title="Bridgecast">
         <BrandMark size={24} />
         <span className="brand-word">Bridgecast</span>
@@ -107,13 +125,14 @@ export function AppHeader(p: Props): React.JSX.Element {
             color="tertiary"
             tooltip="Show update"
             iconLeading={Bell01}
-            className={HEADER_ICON}
+            className={cx(HEADER_ICON, smallUpdate && 'size-8 gap-0 p-0')}
+            noTextPadding={smallUpdate}
             data-testid="update-chip"
             data-update-ui=""
             onPressStart={headerPressStart}
             onPress={headerPress(() => p.onUpdateChip?.())}
           >
-            {p.updateChip.label}
+            <span className={cx(smallUpdate && 'sr-only')}>{p.updateChip.label}</span>
           </ButtonWithTooltip>
         )}
         <ButtonWithTooltip
