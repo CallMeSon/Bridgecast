@@ -490,7 +490,10 @@ async function playerChoice() {
     const before = copies()
     check(before.length === 1, 'one Bridgecast runs before the restart')
     app.expectExit()
-    await restartNow(page).click()
+    // The app can be gone before Playwright hears that the click landed: the processes tell.
+    await restartNow(page)
+      .click()
+      .catch((e) => console.log(`click: ${e.message.split('\n')[0]}`))
     const after = await until('one new process', () => {
       const now = copies()
       return now.length === 1 && now[0] !== before[0] && now[0]
