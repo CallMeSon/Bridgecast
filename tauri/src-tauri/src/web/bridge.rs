@@ -180,6 +180,17 @@ impl Inner {
                     self.emit(PageEvent::LoginFocus(focused));
                 }
             }
+            Some("loginFinished") => {
+                if let Some(profile) = ev.get("profile").and_then(Value::as_str) {
+                    self.emit(PageEvent::LoginFinished(profile.to_string()));
+                }
+            }
+            Some("loginName") => {
+                let text = |k: &str| ev.get(k).and_then(Value::as_str).map(ToString::to_string);
+                if let (Some(profile), Some(name)) = (text("profile"), text("name")) {
+                    self.emit(PageEvent::LoginName(profile, name));
+                }
+            }
             Some("loginClosed") => {
                 if let Some(profile) = ev.get("profile").and_then(Value::as_str) {
                     self.emit(PageEvent::LoginClosed(profile.to_string()));
@@ -343,6 +354,7 @@ impl PageEngine for BridgeEngine {
                 "profile": o.profile,
                 "name": o.name,
                 "url": o.url,
+                "finishedHost": o.finished_host,
                 "x": o.x,
                 "y": o.y,
                 "width": o.width,
@@ -359,6 +371,12 @@ impl PageEngine for BridgeEngine {
                     .or_else(|| w.as_i64().map(|n| n.to_string()))
             })
             .unwrap_or_default())
+    }
+
+    fn close_login(&self, profile: &str) {
+        if let Ok(live) = self.live() {
+            live.post("closeLogin", json!({ "profile": profile }));
+        }
     }
 
     fn close(&self, deck_id: &str) -> Result<(), String> {
@@ -446,6 +464,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       Send @{ id = $r.id; ok = $true; windowId = '888'; reused = $false }
       Send @{ event = 'loginFocus'; focused = $true }
       Send @{ event = 'loginFocus'; focused = $false }
+      Send @{ event = 'loginFinished'; profile = $r.profile }
+      Send @{ event = 'loginName'; profile = $r.profile; name = 'Test Person' }
       Send @{ event = 'loginClosed'; profile = $r.profile }
     }
     'signOut' {
@@ -660,6 +680,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                 profile: "work".into(),
                 name: "Work".into(),
                 url: "https://accounts.google.com".into(),
+                finished_host: Some("myaccount.google.com".into()),
                 x: 100,
                 y: 80,
                 width: 960,
@@ -675,10 +696,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
             PageEvent::LoginFocus(false)
         );
-        assert_eq!(
-            r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
-            PageEvent::LoginClosed("work".into())
-        );
+        for expected in [
+            PageEvent::LoginFinished("work".into()),
+            PageEvent::LoginName("work".into(), "Test Person".into()),
+            PageEvent::LoginClosed("work".into()),
+        ] {
+            assert_eq!(r.events.recv_timeout(Duration::from_secs(5)).unwrap(), expected);
+        }
         r.engine.sign_out("work").unwrap();
         assert_eq!(
             r.engine.sign_out("fail-me").unwrap_err(),

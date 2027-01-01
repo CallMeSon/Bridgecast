@@ -5,8 +5,7 @@ import type { Api, BroadcastMap, DeckEditErrorEvent } from '../../src/shared/ipc
 import type { Settings } from '../../src/shared/settings'
 import {
   DEFAULT_AUDIO,
-  DEFAULT_WEB_ACCOUNT_ID,
-  defaultWebAccounts
+  DEFAULT_WEB_ACCOUNT_ID
 } from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
 import { DEFAULT_CLICKER_KEYS } from '../../src/shared/clicker'
@@ -115,7 +114,7 @@ const defaultSettings = (): Settings => ({
   pptImportFormat: 'odp',
   pptPlayer: 'powerpoint',
   webChrome: false,
-  webAccounts: defaultWebAccounts(),
+  webAccounts: [],
   webAccount: DEFAULT_WEB_ACCOUNT_ID,
   globalClicker: true,
   clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -338,9 +337,10 @@ export function installTauriApi(): void {
     openPrepare: (deckId) => invoke('web_open_prepare', { deckId }),
     signOutWeb: () => invoke('web_sign_out'),
     setWebAccount: (accountId) => invoke('web_account_set', { accountId }),
-    addWebAccount: (name) => invoke('web_account_add', { name }),
     renameWebAccount: (accountId, name) => invoke('web_account_rename', { accountId, name }),
     openWebAccountLogin: (accountId) => invoke('web_account_open_login', { accountId }),
+    closeWebAccountLogin: () => invoke('web_account_close_login'),
+    onWebLoginEnded: (cb) => subscribe('web:loginEnded', cb),
     signOutWebAccount: (accountId) => invoke('web_account_sign_out', { accountId }),
     removeWebAccount: (accountId) => invoke('web_account_remove', { accountId }),
     webChromeStatus: async () => ({

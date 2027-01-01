@@ -1900,7 +1900,7 @@ impl Library {
         Ok(deck)
     }
 
-    /// Moves every web deck across all events from `from_profile` to Main account (`default`).
+    /// Moves every web deck across all events from `from_profile` to the `default` folder.
     pub fn migrate_web_profile(&mut self, from_profile: &str) -> Result<Vec<String>, String> {
         let mut deck_ids: Vec<String> = Vec::new();
         for ev in &self.events {

@@ -14,6 +14,8 @@ use std::time::Duration;
 use uuid::Uuid;
 
 pub const DEFAULT_LOGIN_URL: &str = "https://accounts.google.com";
+/// The login is finished when the main frame arrives at https on this host.
+pub const FINISHED_HOST: &str = "myaccount.google.com";
 const PENDING_DELETE_FILE: &str = "pending-delete.json";
 const DELETE_RETRIES: usize = 6;
 const DELETE_RETRY_DELAY: Duration = Duration::from_millis(150);
@@ -55,6 +57,142 @@ pub fn generate_account_id() -> String {
     Uuid::new_v4().to_string()
 }
 
+/// The first account takes the "default" folder: existing logins and pages belong to it.
+pub fn next_account_id(existing: &[Value]) -> String {
+    if existing.is_empty() {
+        DEFAULT_WEB_ACCOUNT_ID.to_string()
+    } else {
+        generate_account_id()
+    }
+}
+
+fn position(list: &[Value], id: &str) -> Option<usize> {
+    list.iter().position(|a| a["id"].as_str() == Some(id))
+}
+
+/// "Account N" with the first free number.
+pub fn first_free_name(existing: &[Value]) -> String {
+    (1..)
+        .map(|n| format!("Account {n}"))
+        .find(|name| validate_account_name(name, existing, None).is_ok())
+        .unwrap_or_default()
+}
+
+/// The list after a finished login, with the account logged in. A new account is added under the
+/// returned name, which the name from the page may replace later.
+fn finish_login(mut list: Vec<Value>, id: &str) -> (Vec<Value>, Option<String>) {
+    if let Some(i) = position(&list, id) {
+        list[i]["loggedIn"] = Value::Bool(true);
+        return (list, None);
+    }
+    let name = first_free_name(&list);
+    list.push(json!({ "id": id, "name": name, "loggedIn": true }));
+    (list, Some(name))
+}
+
+/// Puts the name read from the page in place of `auto`, unless the operator has renamed the account.
+/// A taken name gets " 2"; an e-mail address is never kept.
+fn name_after_login(
+    mut list: Vec<Value>,
+    id: &str,
+    auto: &str,
+    found: &str,
+) -> Option<Vec<Value>> {
+    let i = position(&list, id)?;
+    if list[i]["name"].as_str() != Some(auto) || found.contains('@') {
+        return None;
+    }
+    let found: String = found.chars().filter(|c| !is_control_or_format(*c)).collect();
+    let cut = |max: usize| found.trim().chars().take(max).collect::<String>();
+    let name = (1..=MAX_WEB_ACCOUNTS + 1).find_map(|n| {
+        let name = if n == 1 {
+            cut(WEB_ACCOUNT_NAME_MAX)
+        } else {
+            let tail = format!(" {n}");
+            format!("{}{tail}", cut(WEB_ACCOUNT_NAME_MAX - tail.len()).trim_end())
+        };
+        validate_account_name(&name, &list, Some(id)).ok()
+    })?;
+    list[i]["name"] = Value::String(name);
+    Some(list)
+}
+
+/// The login the console waits for.
+#[derive(Default)]
+pub struct WebLogin {
+    /// The profile of the login window asked for last; a new account's before it is saved.
+    pub profile: String,
+    /// Its window is open and the login not finished.
+    pub open: bool,
+    /// The automatic name of the account just added, until the page gives one.
+    auto_name: Option<String>,
+}
+
+impl WebLogin {
+    pub fn start(&mut self, profile: &str) {
+        *self = Self {
+            profile: profile.to_string(),
+            open: true,
+            auto_name: None,
+        };
+    }
+
+    /// The folder of a new account. A login that did not finish keeps its own.
+    pub fn new_id(&self, list: &[Value]) -> String {
+        let unsaved = !self.profile.is_empty()
+            && self.profile != DEFAULT_WEB_ACCOUNT_ID
+            && position(list, &self.profile).is_none();
+        if unsaved && !list.is_empty() {
+            self.profile.clone()
+        } else {
+            next_account_id(list)
+        }
+    }
+
+    /// The list to save after a finished login; `None` for a window nobody waits for.
+    pub fn finished(&mut self, list: Vec<Value>, profile: &str) -> Option<Vec<Value>> {
+        if profile != self.profile {
+            return None;
+        }
+        let (list, auto_name) = finish_login(list, profile);
+        self.open = false;
+        self.auto_name = auto_name;
+        Some(list)
+    }
+
+    /// The list to save when the page has given the new account's name.
+    pub fn named(&mut self, list: Vec<Value>, profile: &str, found: &str) -> Option<Vec<Value>> {
+        if profile != self.profile {
+            return None;
+        }
+        name_after_login(list, profile, &self.auto_name.take()?, found)
+    }
+
+    /// True when the console still waited: the window went before the login was finished. No
+    /// profile means the helper is gone.
+    pub fn ended(&mut self, profile: Option<&str>) -> bool {
+        let waited = self.open && profile.is_none_or(|p| p == self.profile);
+        if waited {
+            self.open = false;
+        }
+        waited
+    }
+}
+
+/// The saved accounts of these settings.
+pub fn list_of(settings: &Value) -> Vec<Value> {
+    settings["webAccounts"].as_array().cloned().unwrap_or_default()
+}
+
+/// The account in use after `removed` goes: the next one in the list, else the first.
+pub fn account_after_removal(list: &[Value], removed: &str) -> Option<String> {
+    let i = position(list, removed)?;
+    list.get(i + 1)
+        .or_else(|| list.first().filter(|_| i > 0))
+        .and_then(|a| a["id"].as_str())
+        .map(ToString::to_string)
+}
+
 pub fn check_account_limit(existing: &[Value]) -> Result<(), String> {
     if existing.len() >= MAX_WEB_ACCOUNTS {
         return Err(format!("You can add at most {MAX_WEB_ACCOUNTS} accounts."));
@@ -63,7 +201,7 @@ pub fn check_account_limit(existing: &[Value]) -> Result<(), String> {
 }
 
 /// Resolves a deck's stored profile against the configured accounts; an unknown account falls back
-/// to `"default"` (Main account).
+/// to the `"default"` folder.
 pub fn resolve_profile(profile: Option<&str>, accounts: &Value) -> String {
     let Some(id) = profile.filter(|s| !s.is_empty()) else {
         return DEFAULT_WEB_ACCOUNT_ID.to_string();
@@ -119,7 +257,8 @@ fn write_pending_deletes(data_root: &Path, ids: &[String]) {
     let _ = write_json_atomic(&path, &json!(ids));
 }
 
-/// Records a removed account's profile folder for deletion on the next app start.
+/// Records a profile folder for deletion on the next app start: a removed account, or a login that
+/// has not finished.
 pub fn record_pending_delete(data_root: &Path, profile: &str) {
     if profile == DEFAULT_WEB_ACCOUNT_ID || !is_valid_web_profile_id(profile) {
         return;
@@ -129,6 +268,13 @@ pub fn record_pending_delete(data_root: &Path, profile: &str) {
         ids.push(profile.to_string());
         write_pending_deletes(data_root, &ids);
     }
+}
+
+/// Takes a folder off that list: its login finished.
+pub fn forget_pending_delete(data_root: &Path, profile: &str) {
+    let mut ids = read_pending_deletes(data_root);
+    ids.retain(|x| x != profile);
+    write_pending_deletes(data_root, &ids);
 }
 
 /// Deletes any profile folders that Windows still held when their account was removed.
@@ -297,6 +443,81 @@ mod tests {
         assert_ne!(a, b);
         assert!(is_valid_web_profile_id(&a));
         assert!(is_valid_web_profile_id(&b));
+    }
+
+    #[test]
+    fn first_account_takes_default_and_names_count_up() {
+        assert_eq!(next_account_id(&[]), "default");
+        let (list, named) = finish_login(Vec::new(), "default");
+        assert_eq!(named.as_deref(), Some("Account 1"));
+        assert_ne!(next_account_id(&list), "default");
+        let (list, named) = finish_login(list, "work");
+        assert_eq!(named.as_deref(), Some("Account 2"));
+        assert_eq!(list[1], json!({ "id": "work", "name": "Account 2", "loggedIn": true }));
+        let mut out = list.clone();
+        out[0]["loggedIn"] = json!(false);
+        let (back, named) = finish_login(out, "default");
+        assert_eq!((back, named), (list, None));
+    }
+
+    #[test]
+    fn the_page_name_replaces_only_the_automatic_one_and_is_never_an_address() {
+        let (list, _) = finish_login(Vec::new(), "default");
+        let (list, _) = finish_login(list, "work");
+        let named = name_after_login(list.clone(), "default", "Account 1", " Test Person ").unwrap();
+        assert_eq!(named[0]["name"], "Test Person");
+        let twice = name_after_login(named.clone(), "work", "Account 2", "test person").unwrap();
+        assert_eq!(twice[1]["name"], "test person 2");
+        assert!(name_after_login(named, "default", "Account 1", "Other").is_none());
+        assert!(name_after_login(list.clone(), "work", "Account 2", "a@b.example").is_none());
+        assert!(name_after_login(list.clone(), "work", "Account 2", "  ").is_none());
+        let long = name_after_login(list, "work", "Account 2", &"n".repeat(60)).unwrap();
+        assert_eq!(long[1]["name"], "n".repeat(40));
+    }
+
+    #[test]
+    fn a_login_adds_its_account_only_when_it_finishes() {
+        let mut login = WebLogin::default();
+        login.start("default");
+        assert!(login.finished(Vec::new(), "other").is_none());
+        assert!(!login.ended(Some("other")));
+        assert!(login.ended(Some("default")), "closed before the login finished");
+        assert!(!login.ended(Some("default")), "said once");
+
+        login.start("default");
+        let list = login.finished(Vec::new(), "default").unwrap();
+        assert!(!login.ended(None), "nothing waits after a finished login");
+        let named = login.named(list, "default", "Test Person").unwrap();
+        assert_eq!(named[0]["name"], "Test Person");
+
+        let id = login.new_id(&named);
+        assert_ne!(id, "default");
+        login.start(&id);
+        assert_eq!(login.new_id(&named), id, "the browser opened again");
+        assert_eq!(login.new_id(&[]), "default");
+    }
+
+    #[test]
+    fn removal_leaves_the_next_account_in_use() {
+        let list = vec![json!({ "id": "a" }), json!({ "id": "b" }), json!({ "id": "c" })];
+        assert_eq!(account_after_removal(&list, "a").as_deref(), Some("b"));
+        assert_eq!(account_after_removal(&list, "c").as_deref(), Some("a"));
+        assert_eq!(account_after_removal(&list[..1], "a"), None);
+    }
+
+    #[test]
+    fn an_unfinished_login_folder_goes_at_the_next_start_unless_it_finished() {
+        let tmp = tempfile::tempdir().unwrap();
+        let broken = tmp.path().join("web-profile").join("broken");
+        let done = tmp.path().join("web-profile").join("done");
+        fs::create_dir_all(&broken).unwrap();
+        fs::create_dir_all(&done).unwrap();
+        record_pending_delete(tmp.path(), "broken");
+        record_pending_delete(tmp.path(), "done");
+        forget_pending_delete(tmp.path(), "done");
+        cleanup_pending_deletes(tmp.path());
+        assert!(!broken.exists());
+        assert!(done.exists());
     }
 
     #[test]

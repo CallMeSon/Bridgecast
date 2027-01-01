@@ -11,9 +11,9 @@ namespace WebBridge
 {
     /// <summary>
     /// Protocol (one JSON object per line, UTF-8, stderr diagnostics):
-    ///   request {"id":N,"cmd":"open|openLogin|navigate|reload|back|forward|setZoom|resize|input|setMuted|signOut|close|ping", ...}
+    ///   request {"id":N,"cmd":"open|openLogin|closeLogin|navigate|reload|back|forward|setZoom|resize|input|setMuted|signOut|close|ping", ...}
     ///   reply   {"id":N,"ok":true,...} | {"id":N,"ok":false,"code":"...","message":"..."}
-    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"loginFocus"|"loginClosed"|"exited", ...}
+    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"loginFocus"|"loginFinished"|"loginName"|"loginClosed"|"exited", ...}
     /// Threads: the reader thread answers `ping` by itself (a busy UI thread reads as a hang),
     /// every other command runs in order on the UI thread that hosts the WebView2 windows, except
     /// `snapshot`, which runs beside them.
@@ -65,8 +65,10 @@ namespace WebBridge
         void ReportFocus()
         {
             uint pid;
-            Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid);
-            bool now = pid == Self || browsers.Contains(pid);
+            var front = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(front, out pid);
+            // A hidden login window, still reading the name, has nobody typing in it.
+            bool now = Native.IsWindowVisible(front) && (pid == Self || browsers.Contains(pid));
             if (now == focused) return;
             focused = now;
             Io.Event("loginFocus", new Dictionary<string, object> { { "focused", now } });
@@ -230,6 +232,11 @@ namespace WebBridge
                 case "ping": return null;
                 case "open": return await Open(a);
                 case "openLogin": return await OpenLogin(a);
+                case "closeLogin":
+                    if (loginWindow != null && !loginWindow.IsDisposed && !loginWindow.Finished
+                        && loginWindow.Profile == Io.Str(a, "profile", "default"))
+                        loginWindow.CloseWindow(emitClosed: true);
+                    return null;
                 case "navigate":
                     Need(a).NavigateTo(Io.Str(a, "url", ""));
                     return null;
@@ -341,9 +348,11 @@ namespace WebBridge
         async Task<Dictionary<string, object>> OpenLogin(Dictionary<string, object> a)
         {
             string profile = Io.Str(a, "profile", "default");
-            string name = Io.Str(a, "name", "Main account");
+            string name = Io.Str(a, "name", "Account");
             string url = Io.Str(a, "url", "https://accounts.google.com");
             if (string.IsNullOrEmpty(url)) url = "https://accounts.google.com";
+            // No finished host: the window stays until the operator closes it.
+            string finishedHost = Io.Str(a, "finishedHost");
             Profiles.Folder(userData, profile);
             if (!PageWindow.NavigationAllowed(url))
                 throw new BridgeException("url", "This address cannot be opened.");
@@ -355,7 +364,7 @@ namespace WebBridge
 
             if (loginWindow != null && !loginWindow.IsDisposed)
             {
-                if (loginWindow.Profile == profile)
+                if (loginWindow.Profile == profile && !loginWindow.Finished)
                 {
                     loginWindow.SetAccountName(name);
                     loginWindow.BringToFrontWindow();
@@ -365,12 +374,12 @@ namespace WebBridge
                         { "reused", true }
                     };
                 }
-                loginWindow.CloseWindow(emitClosed: true);
+                loginWindow.CloseWindow(emitClosed: !loginWindow.Finished);
                 loginWindow = null;
             }
 
             var env = await Environment(profile);
-            var win = await LoginWindow.OpenAsync(profile, name, url, x, y, w, h, env, (p, emit) =>
+            var win = await LoginWindow.OpenAsync(profile, name, url, x, y, w, h, env, finishedHost, (p, emit) =>
             {
                 if (loginWindow != null && loginWindow.Profile == p) loginWindow = null;
                 if (!AnyWindowUsingProfile(p))
@@ -378,7 +387,9 @@ namespace WebBridge
                     try { envs.Remove(Profiles.Folder(userData, p)); } catch { }
                 }
                 if (emit) Io.Event("loginClosed", new Dictionary<string, object> { { "profile", p } });
-            });
+            },
+            () => Io.Event("loginFinished", new Dictionary<string, object> { { "profile", profile } }),
+            found => Io.Event("loginName", new Dictionary<string, object> { { "profile", profile }, { "name", found } }));
             loginWindow = win;
             browsers.Add(win.BrowserPid);
             return new Dictionary<string, object>

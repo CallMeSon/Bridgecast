@@ -157,6 +157,7 @@ export const Broadcast = {
   webNavState: 'web:navState',
   webOutputs: 'web:outputs',
   webCaptureWarnings: 'web:captureWarnings',
+  webLoginEnded: 'web:loginEnded',
   webChromeStatus: 'web:chromeStatus',
   clickerStatus: 'clicker:status',
   slideshowNote: 'slideshow:note',
@@ -456,6 +457,8 @@ export interface BroadcastMap {
   'web:navState': WebNavState
   'web:outputs': WebOutputs
   'web:captureWarnings': WebCaptureWarning[]
+  /** The awaited website login is over: finished, or its window went before that (Tauri only). */
+  'web:loginEnded': boolean
   'web:chromeStatus': WebChromeStatus
   'clicker:status': ClickerStatus
   'slideshow:note': string | null
@@ -629,9 +632,12 @@ export interface Api {
   signOutWeb(): Promise<void>
   /** Tauri on Windows only: website accounts (WebView2 profiles). */
   setWebAccount?(accountId: string): Promise<Settings>
-  addWebAccount?(name: string): Promise<{ settings: Settings; account: WebAccount }>
   renameWebAccount?(accountId: string, name: string): Promise<Settings>
-  openWebAccountLogin?(accountId: string): Promise<string>
+  /** With no id: a new account, saved only when its login finishes. */
+  openWebAccountLogin?(accountId?: string): Promise<string>
+  /** Gives up on the login: its browser window goes too. */
+  closeWebAccountLogin?(): Promise<void>
+  onWebLoginEnded?(cb: (finished: boolean) => void): () => void
   signOutWebAccount?(accountId: string): Promise<void>
   removeWebAccount?(accountId: string): Promise<Settings>
   webChromeStatus(): Promise<WebChromeStatus>

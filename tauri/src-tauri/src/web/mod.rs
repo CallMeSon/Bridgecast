@@ -157,6 +157,12 @@ pub trait WebDeps: Send + Sync + 'static {
     fn save_snapshot(&self, _deck_id: &str, _png: &[u8]) {}
     /// A window of the helper gained or lost OS focus (counts as a Bridgecast window for the clicker).
     fn login_focus(&self, _focused: bool) {}
+    /// A login arrived on the finished host: its account is saved.
+    fn login_finished(&self, _profile: &str) {}
+    /// The page gave the name of the account just added.
+    fn login_named(&self, _profile: &str, _name: &str) {}
+    /// A login window is gone. No profile: the helper is, with every window.
+    fn login_ended(&self, _profile: Option<&str>) {}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -612,33 +618,18 @@ impl WebHost {
             PageEvent::LoginFocus(focused) => {
                 self.deps.login_focus(focused);
             }
+            PageEvent::LoginFinished(profile) => {
+                self.deps.login_finished(&profile);
+                self.reload_after_login(&profile);
+            }
+            PageEvent::LoginName(profile, name) => self.deps.login_named(&profile, &name),
             PageEvent::LoginClosed(profile) => {
-                // Reload pages of this account that are not on air so they pick up the new login.
-                let reload_ids: Vec<String> = self
-                    .inner
-                    .lock()
-                    .map(|g| {
-                        g.pages
-                            .iter()
-                            .filter(|(id, p)| p.profile == profile && !self.deps.live(id))
-                            .map(|(id, _)| id.clone())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if !reload_ids.is_empty()
-                    && let Some(host) = self.this()
-                {
-                    std::thread::spawn(move || {
-                        for id in reload_ids {
-                            if !host.deps.live(&id) {
-                                let _ = host.engine.reload(&id);
-                            }
-                        }
-                    });
-                }
+                self.deps.login_ended(Some(&profile));
+                self.reload_after_login(&profile);
             }
             PageEvent::GaveUp(text) => {
                 self.deps.login_focus(false);
+                self.deps.login_ended(None);
                 self.sound_msg(SoundMsg::Forget);
                 let decks: Vec<String> = match self.inner.lock() {
                     Ok(mut g) => g
@@ -659,6 +650,7 @@ impl WebHost {
             }
             PageEvent::Exited => {
                 self.deps.login_focus(false);
+                self.deps.login_ended(None);
                 self.sound_msg(SoundMsg::Forget);
                 let decks: Vec<String> = self
                     .inner
@@ -1175,6 +1167,36 @@ impl WebHost {
         })
     }
 
+    /// Reloads the pages of this account that are not on air, so they pick up the new login.
+    fn reload_after_login(&self, profile: &str) {
+        let reload_ids: Vec<String> = self
+            .inner
+            .lock()
+            .map(|g| {
+                g.pages
+                    .iter()
+                    .filter(|(id, p)| p.profile == profile && !self.deps.live(id))
+                    .map(|(id, _)| id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !reload_ids.is_empty()
+            && let Some(host) = self.this()
+        {
+            std::thread::spawn(move || {
+                for id in reload_ids {
+                    if !host.deps.live(&id) {
+                        let _ = host.engine.reload(&id);
+                    }
+                }
+            });
+        }
+    }
+
+    pub fn close_login(&self, profile: &str) {
+        self.engine.close_login(profile);
+    }
+
     /// Opens the interactive login window for `opts.profile` (at most one at a time).
     pub fn open_login(&self, opts: &LoginOptions) -> Result<String, String> {
         self.engine.open_login(opts)
@@ -1243,7 +1265,7 @@ impl WebHost {
         Ok(())
     }
 
-    /// Moves every open off-air page of `old_profile` to Main account (`"default"`), without
+    /// Moves every open off-air page of `old_profile` to the `"default"` folder, without
     /// touching pages of any other account.
     pub fn migrate_profile_to_default(&self, old_profile: &str) {
         let (moved, events) = {
@@ -1371,6 +1393,7 @@ pub(super) mod tests {
         names: Mutex<Vec<(String, String)>>,
         snapshots: Mutex<Vec<(String, Vec<u8>)>>,
         login_focused: AtomicBool,
+        login_events: Mutex<Vec<String>>,
     }
 
     impl TestDeps {
@@ -1385,6 +1408,7 @@ pub(super) mod tests {
                 names: Mutex::new(Vec::new()),
                 snapshots: Mutex::new(Vec::new()),
                 login_focused: AtomicBool::new(false),
+                login_events: Mutex::new(Vec::new()),
             })
         }
     }
@@ -1425,6 +1449,18 @@ pub(super) mod tests {
         }
         fn login_focus(&self, focused: bool) {
             self.login_focused.store(focused, Ordering::SeqCst);
+        }
+        fn login_finished(&self, profile: &str) {
+            let mut events = self.login_events.lock().unwrap();
+            events.push(format!("finished {profile}"));
+        }
+        fn login_named(&self, profile: &str, name: &str) {
+            let mut events = self.login_events.lock().unwrap();
+            events.push(format!("named {profile} {name}"));
+        }
+        fn login_ended(&self, profile: Option<&str>) {
+            let mut events = self.login_events.lock().unwrap();
+            events.push(format!("ended {}", profile.unwrap_or("-")));
         }
     }
 
@@ -1993,6 +2029,20 @@ pub(super) mod tests {
         host.migrate_profile_to_default("acc-b");
         assert_eq!(host.debug()["d1"]["profile"], json!("default"));
         assert_eq!(host.debug()["d2"]["profile"], json!("default"));
+    }
+
+    #[test]
+    fn login_events_reach_the_app_with_their_profile() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        host.on_engine(PageEvent::LoginFinished("a".into()));
+        host.on_engine(PageEvent::LoginName("a".into(), "Test Person".into()));
+        host.on_engine(PageEvent::LoginClosed("a".into()));
+        host.on_engine(PageEvent::Exited);
+        assert_eq!(
+            *deps.login_events.lock().unwrap(),
+            ["finished a", "named a Test Person", "ended a", "ended -"]
+        );
     }
 
     #[test]

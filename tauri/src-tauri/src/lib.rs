@@ -1701,32 +1701,13 @@ fn web_account_set(st: State<'_, ManagedState>, account_id: String) -> Result<Va
 }
 
 #[tauri::command]
-fn web_account_add(st: State<'_, ManagedState>, name: String) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let mut list = guard.settings.get()["webAccounts"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    web::accounts::check_account_limit(&list)?;
-    let clean = web::accounts::validate_account_name(&name, &list, None)?;
-    let id = web::accounts::generate_account_id();
-    let account = json!({ "id": id, "name": clean });
-    list.push(account.clone());
-    let settings = guard.settings.save_web_accounts(Value::Array(list), None)?;
-    Ok(json!({ "settings": settings, "account": account }))
-}
-
-#[tauri::command]
 fn web_account_rename(
     st: State<'_, ManagedState>,
     account_id: String,
     name: String,
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
-    let mut list = guard.settings.get()["webAccounts"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
+    let mut list = web::accounts::list_of(&guard.settings.get());
     let Some(idx) = list
         .iter()
         .position(|a| a["id"].as_str() == Some(account_id.as_str()))
@@ -1738,49 +1719,90 @@ fn web_account_rename(
     guard.settings.save_web_accounts(Value::Array(list), None)
 }
 
+/// Opens the login window of an account, or with no id of a new one, which is saved only when its
+/// login finishes.
 #[tauri::command]
 async fn web_account_open_login(
     st: State<'_, ManagedState>,
-    account_id: String,
+    account_id: Option<String>,
 ) -> Result<String, String> {
-    let (host, name, url, hdmi_display_id, quiet) = {
-        let guard = lock_state(&st)?;
+    let (host, profile, name, url, finished_host, hdmi_display_id, quiet) = {
+        let mut guard = lock_state(&st)?;
         let settings = guard.settings.get();
-        let name = settings["webAccounts"]
-            .as_array()
-            .and_then(|arr| {
-                arr.iter()
-                    .find(|a| a["id"].as_str() == Some(account_id.as_str()))
-                    .and_then(|a| a["name"].as_str())
-                    .map(ToString::to_string)
-            })
-            .ok_or_else(|| "This account no longer exists.".to_string())?;
+        let list = web::accounts::list_of(&settings);
         let host = guard.web.clone().ok_or_else(|| {
             "The web page helper is not available on this computer.".to_string()
         })?;
-        #[cfg(feature = "e2e")]
-        let url = guard
-            .e2e_login_url
-            .clone()
-            .unwrap_or_else(|| web::accounts::DEFAULT_LOGIN_URL.to_string());
-        #[cfg(not(feature = "e2e"))]
+        let (profile, name, logged_in) = match account_id {
+            Some(id) => {
+                let account = list
+                    .iter()
+                    .find(|a| a["id"].as_str() == Some(id.as_str()))
+                    .ok_or_else(|| "This account no longer exists.".to_string())?;
+                let name = account["name"].as_str().unwrap_or_default().to_string();
+                let logged_in = account["loggedIn"] == Value::Bool(true);
+                (id, name, logged_in)
+            }
+            None => {
+                web::accounts::check_account_limit(&list)?;
+                let id = guard.web_login.new_id(&list);
+                // Until the login finishes, the next start deletes the folder ("default" never).
+                web::accounts::record_pending_delete(&guard.data_root, &id);
+                (id, web::accounts::first_free_name(&list), false)
+            }
+        };
         let url = web::accounts::DEFAULT_LOGIN_URL.to_string();
+        let finished_host = web::accounts::FINISHED_HOST.to_string();
+        #[cfg(feature = "e2e")]
+        let (url, finished_host) = match guard.e2e_login_url.clone() {
+            Some(url) => (url, "127.0.0.1".to_string()),
+            None => (url, finished_host),
+        };
+        guard.web_login.start(&profile);
         let hdmi_id = settings["hdmi"]["displayId"].as_i64();
-        (host, name, url, hdmi_id, guard.quiet)
+        let finished_host = (!logged_in).then_some(finished_host);
+        (host, profile, name, url, finished_host, hdmi_id, guard.quiet)
     };
     let bounds = web::accounts::login_window_bounds(hdmi_display_id, quiet);
     let opts = web::engine::LoginOptions {
-        profile: account_id,
+        profile,
         name,
         url,
+        finished_host,
         x: bounds.x,
         y: bounds.y,
         width: bounds.width,
         height: bounds.height,
     };
-    tauri::async_runtime::spawn_blocking(move || host.open_login(&opts))
+    let (engine, profile) = (host.clone(), opts.profile.clone());
+    let opened = tauri::async_runtime::spawn_blocking(move || engine.open_login(&opts))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let mut guard = lock_state(&st)?;
+    if opened.is_err() {
+        guard.web_login.open = false;
+    } else if !guard.web_login.open {
+        // The console gave up while the window was opening.
+        host.close_login(&profile);
+    }
+    opened
+}
+
+/// The console gave up on the login: its window goes too.
+#[tauri::command]
+fn web_account_close_login(st: State<'_, ManagedState>) -> Result<(), String> {
+    let (host, profile) = {
+        let mut guard = lock_state(&st)?;
+        if !guard.web_login.open {
+            return Ok(());
+        }
+        guard.web_login.open = false;
+        (guard.web.clone(), guard.web_login.profile.clone())
+    };
+    if let Some(host) = host {
+        host.close_login(&profile);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1802,11 +1824,32 @@ async fn web_account_sign_out(
         }
         (guard.web.clone(), guard.data_root.clone())
     };
+    clear_logins(host, data_root, account_id.clone()).await?;
+    let mut guard = lock_state(&st)?;
+    let mut list = web::accounts::list_of(&guard.settings.get());
+    if let Some(account) = list
+        .iter_mut()
+        .find(|a| a["id"].as_str() == Some(account_id.as_str()))
+    {
+        account["loggedIn"] = Value::Bool(false);
+    }
+    guard
+        .settings
+        .save_web_accounts(Value::Array(list), None)
+        .map(|_| ())
+}
+
+/// Clears the logins of one profile, through the helper when there is one.
+async fn clear_logins(
+    host: Option<Arc<web::WebHost>>,
+    data_root: std::path::PathBuf,
+    profile: String,
+) -> Result<(), String> {
     if let Some(host) = host {
-        tauri::async_runtime::spawn_blocking(move || host.sign_out_profile(&account_id))
+        tauri::async_runtime::spawn_blocking(move || host.sign_out_profile(&profile))
             .await
             .map_err(|e| e.to_string())?
-    } else if let Some(dir) = web::accounts::profile_dir(&data_root, &account_id)
+    } else if let Some(dir) = web::accounts::profile_dir(&data_root, &profile)
         && dir.exists()
     {
         std::fs::remove_dir_all(&dir)
@@ -1822,9 +1865,7 @@ async fn web_account_remove(
     st: State<'_, ManagedState>,
     account_id: String,
 ) -> Result<Value, String> {
-    if account_id == settings::DEFAULT_WEB_ACCOUNT_ID {
-        return Err("Main account cannot be removed.".into());
-    }
+    let is_default = account_id == settings::DEFAULT_WEB_ACCOUNT_ID;
     let (host, data_root) = {
         let mut guard = lock_state(&st)?;
         let accounts = guard.settings.get()["webAccounts"].clone();
@@ -1840,10 +1881,11 @@ async fn web_account_remove(
         (guard.web.clone(), guard.data_root.clone())
     };
     // Clear logins and close any login window for this account first so nothing lingers even if
-    // Windows holds the profile folder until the next start.
-    if let Some(h) = host.clone() {
-        let id = account_id.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || h.sign_out_profile(&id)).await;
+    // Windows holds the profile folder until the next start. The "default" folder stays, so there
+    // a failure stops the removal.
+    let cleared = clear_logins(host.clone(), data_root.clone(), account_id.clone()).await;
+    if is_default {
+        cleared?;
     }
     let saved = {
         let mut guard = lock_state(&st)?;
@@ -1851,21 +1893,22 @@ async fn web_account_remove(
             return Err(web::REMOVE_ACCOUNT_LIVE.into());
         }
         guard.lib.migrate_web_profile(&account_id)?;
-        let mut list = guard.settings.get()["webAccounts"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
+        let mut list = web::accounts::list_of(&guard.settings.get());
+        let next = web::accounts::account_after_removal(&list, &account_id);
         list.retain(|a| a["id"].as_str() != Some(account_id.as_str()));
         let active_was_removed = guard.settings.get()["webAccount"].as_str() == Some(&account_id);
-        let next_active = active_was_removed.then_some(settings::DEFAULT_WEB_ACCOUNT_ID);
+        let next_active = next.as_deref().filter(|_| active_was_removed);
         let saved = guard
             .settings
             .save_web_accounts(Value::Array(list), next_active)?;
+        guard.web_login = Default::default();
         let (prog, changed, new_owner) = guard.refresh();
         emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
         saved
     };
-    if let Some(h) = host {
+    if let Some(h) = host
+        && !is_default
+    {
         let id = account_id.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || h.migrate_profile_to_default(&id))
             .await;
@@ -2440,9 +2483,9 @@ pub fn run() {
             web_close_prepare,
             web_sign_out,
             web_account_set,
-            web_account_add,
             web_account_rename,
             web_account_open_login,
+            web_account_close_login,
             web_account_sign_out,
             web_account_remove,
             web_outputs,

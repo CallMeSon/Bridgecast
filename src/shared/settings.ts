@@ -80,10 +80,11 @@ export function sanitizeWebChrome(raw: unknown): boolean {
 export interface WebAccount {
   id: string
   name: string
+  /** A login finished and was not logged out again since. */
+  loggedIn: boolean
 }
 
 export const DEFAULT_WEB_ACCOUNT_ID = 'default'
-export const DEFAULT_WEB_ACCOUNT_NAME = 'Main account'
 export const MAX_WEB_ACCOUNTS = 10
 export const WEB_ACCOUNT_NAME_MAX = 40
 
@@ -125,44 +126,43 @@ function cleanWebAccountName(raw: unknown): string | null {
   return trimmed
 }
 
-export function defaultWebAccounts(): WebAccount[] {
-  return [{ id: DEFAULT_WEB_ACCOUNT_ID, name: DEFAULT_WEB_ACCOUNT_NAME }]
-}
-
 /**
- * Sanitizes saved website accounts: "default" is always first, ids match Profiles.Folder,
- * names are 1–40 chars and case-insensitively unique, at most 10 accounts total.
+ * Sanitizes saved website accounts: ids match Profiles.Folder, names are 1–40 chars and
+ * case-insensitively unique, at most 10. None after a fresh install.
  */
 export function sanitizeWebAccounts(raw: unknown): WebAccount[] {
-  if (!Array.isArray(raw)) return defaultWebAccounts()
-  let defaultName = DEFAULT_WEB_ACCOUNT_NAME
-  for (const item of raw) {
-    if (isObject(item) && item.id === DEFAULT_WEB_ACCOUNT_ID) {
-      defaultName = cleanWebAccountName(item.name) ?? DEFAULT_WEB_ACCOUNT_NAME
-      break
-    }
-  }
-  const out: WebAccount[] = [{ id: DEFAULT_WEB_ACCOUNT_ID, name: defaultName }]
-  const seenIds = new Set<string>([DEFAULT_WEB_ACCOUNT_ID])
-  const seenNames = new Set<string>([defaultName.toLowerCase()])
+  if (!Array.isArray(raw)) return []
+  const out: WebAccount[] = []
+  const seenIds = new Set<string>()
+  const seenNames = new Set<string>()
   for (const item of raw) {
     if (out.length >= MAX_WEB_ACCOUNTS) break
     if (!isObject(item) || !isValidWebProfileId(item.id) || seenIds.has(item.id)) continue
     const name = cleanWebAccountName(item.name)
     if (!name) continue
+    // The entry every install had before: it was never added by anyone. Its logins stay in the
+    // "default" folder, which the first account takes over.
+    if (
+      raw.length === 1 &&
+      item.id === DEFAULT_WEB_ACCOUNT_ID &&
+      name === 'Main account' &&
+      !('loggedIn' in item)
+    ) {
+      continue
+    }
     const lower = name.toLowerCase()
     if (seenNames.has(lower)) continue
     seenIds.add(item.id)
     seenNames.add(lower)
-    out.push({ id: item.id, name })
+    out.push({ id: item.id, name, loggedIn: item.loggedIn === true })
   }
   return out
 }
 
+/** The account in use: the saved one, else the first, else the "default" folder with no account. */
 export function sanitizeWebAccount(raw: unknown, accounts: readonly WebAccount[]): string {
-  return typeof raw === 'string' && accounts.some((a) => a.id === raw)
-    ? raw
-    : DEFAULT_WEB_ACCOUNT_ID
+  const account = accounts.find((a) => a.id === raw) ?? accounts[0]
+  return account?.id ?? DEFAULT_WEB_ACCOUNT_ID
 }
 
 /** The console header buttons the operator may hide. */

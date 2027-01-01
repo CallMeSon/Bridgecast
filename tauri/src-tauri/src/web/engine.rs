@@ -50,6 +50,8 @@ pub struct LoginOptions {
     pub profile: String,
     pub name: String,
     pub url: String,
+    /// The host where the login is finished; `None` leaves the window to the operator.
+    pub finished_host: Option<String>,
     pub x: i64,
     pub y: i64,
     pub width: i64,
@@ -107,8 +109,12 @@ pub enum PageEvent {
     /// A window of the helper (the login window, a pop-up) gained or lost OS focus: the background
     /// clicker pauses while the operator types there.
     LoginFocus(bool),
-    /// The operator closed the login window of this profile.
+    /// The operator closed the login window of this profile, or the app did.
     LoginClosed(String),
+    /// The login of this profile arrived on the finished host; its window is hidden.
+    LoginFinished(String),
+    /// The account name the page of this profile gave after its login.
+    LoginName(String, String),
 }
 
 pub type EventSink = Arc<dyn Fn(PageEvent) + Send + Sync>;
@@ -139,6 +145,8 @@ pub trait PageEngine: Send + Sync {
     fn set_live(&self, deck_id: &str, live: bool);
     fn sign_out(&self, profile: &str) -> Result<(), String>;
     fn open_login(&self, o: &LoginOptions) -> Result<String, String>;
+    /// Closes the login window of this profile, if it is the one open. Fire and forget.
+    fn close_login(&self, _profile: &str) {}
     fn close(&self, deck_id: &str) -> Result<(), String>;
     /// Never returns while the helper hangs (the supervisor's heartbeat).
     fn ping(&self) -> Result<(), String>;
