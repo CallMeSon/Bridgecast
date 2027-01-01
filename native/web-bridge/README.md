@@ -33,7 +33,8 @@ Requests (the reply carries the same `id`):
 | cmd | fields | reply |
 | --- | --- | --- |
 | `open` | `deckId, url, width, height, x, y, profile, zoom, muted?, level?` | `{windowId, browserPid, audioPipe?}` |
-| `openLogin` | `profile, name, url?, x, y, width, height` | `{windowId, reused}` (normal window on the operator display for signing in; at most one at a time, second press brings it to front) |
+| `openLogin` | `profile, name, url?, finishedHost?, x, y, width, height` | `{windowId, reused}` (normal window on the operator display for signing in; at most one at a time, second press brings it to front; without `finishedHost` it stays until closed) |
+| `closeLogin` | `profile` | closes that login window; nothing when it already reached `finishedHost` |
 | `navigate` | `deckId, url` | `{}` |
 | `reload` | `deckId` | `{}` |
 | `back` | `deckId` | `{}` |
@@ -58,7 +59,9 @@ Events:
 - `crashed {deckId}`
 - `app {pid}` (the WebView2 browser process)
 - `loginFocus {focused}` (a window of this helper has the focus: the login window or a pop-up of a page, so the background clicker pauses while typing; also sent once at the start)
-- `loginClosed {profile}` (the operator closed the login window; carries no URL, title or credential data)
+- `loginFinished {profile}` (the main frame arrived, without an error, at https on the `finishedHost` of `openLogin`; the window hides. A loopback host may be http: only the app's `e2e` build asks for one)
+- `loginName {profile, name}` (after `loginFinished`, the account name read from the page within 20 s, never the e-mail address; the window then closes)
+- `loginClosed {profile}` (the login window was closed by the operator, by `closeLogin` or for another account; carries no URL, title or credential data)
 - `exited` (the helper is leaving)
 
 `windowId` is the window handle as a decimal string, like `ppt-bridge` reports it: the app

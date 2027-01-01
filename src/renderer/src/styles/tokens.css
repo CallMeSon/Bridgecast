@@ -227,6 +227,7 @@ body {
    a boxed field around its input. Filled controls add .focus-gap (main.css). */
 :focus-visible,
 .focus-line,
+.focus-line-expanded[aria-expanded='true'],
 .focus-within-line:focus-within {
   outline: 1.5px solid var(--color-focus-ring);
   outline-offset: -1.5px;

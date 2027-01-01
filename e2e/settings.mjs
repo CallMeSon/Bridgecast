@@ -91,7 +91,7 @@ try {
     ...((tauriWin || process.platform === 'linux') && {
       powerpoint: [tauriWin ? 'ppt-player-seg' : 'import-format-seg']
     }),
-    ...(tauriWin && { accounts: ['web-account-add'] }),
+    ...(tauriWin && { accounts: ['web-account-login'] }),
     about: ['show-tour']
   }
   const listed = await page
@@ -261,6 +261,20 @@ try {
   await open()
   check((await current()) === 'settings-nav-header', 'the gear opens the last part again')
   check((await page.getAttribute('button.gear', 'aria-pressed')) === 'true', 'the gear is pressed')
+  // The icon's real colour: the button gives it one of its own.
+  const gearIcon = () =>
+    page.evaluate(() => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--color-fg-brand-primary)'
+      document.body.append(probe)
+      const orange = getComputedStyle(probe).color
+      probe.remove()
+      const icon = document.querySelector('button.gear [data-icon]')
+      return { icon: getComputedStyle(icon).color, orange }
+    })
+  await page.waitForTimeout(300)
+  const colour = await gearIcon()
+  check(colour.icon === colour.orange, `the gear icon is orange (${JSON.stringify(colour)})`)
   await page.click('button.gear')
   await closed()
   check(true, 'the gear again goes back')

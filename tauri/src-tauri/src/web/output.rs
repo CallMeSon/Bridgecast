@@ -2,6 +2,7 @@
 //! and `web:nav` broadcasts, the helper window the outputs capture and the page's sound (the
 //! `WebHost` wiring of `src/main/index.ts`).
 
+use super::accounts;
 use super::bridge::{BridgeEngine, BridgeOptions, HELPER_START_FAILED, find_exe};
 use super::engine::{FakeEngine, NavState, PageEngine};
 use super::supervisor::{Supervisor, SupervisorOptions};
@@ -118,6 +119,42 @@ impl WebDeps for RealDeps {
         };
         if let Err(e) = st.lib.update_web_snapshot(deck_id, png) {
             eprintln!("[web] page snapshot not saved: {e}");
+        }
+    }
+
+    fn login_finished(&self, profile: &str) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        let list = accounts::list_of(&st.settings.get());
+        let Some(list) = st.web_login.finished(list, profile) else {
+            return;
+        };
+        let saved = st
+            .settings
+            .save_web_accounts(Value::Array(list), Some(profile));
+        if saved.is_ok() {
+            accounts::forget_pending_delete(&st.data_root, profile);
+        }
+        let _ = self.app.emit("web:loginEnded", saved.is_ok());
+    }
+
+    fn login_named(&self, profile: &str, name: &str) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        let list = accounts::list_of(&st.settings.get());
+        if let Some(list) = st.web_login.named(list, profile, name) {
+            let _ = st.settings.save_web_accounts(Value::Array(list), None);
+        }
+    }
+
+    fn login_ended(&self, profile: Option<&str>) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        if st.web_login.ended(profile) {
+            let _ = self.app.emit("web:loginEnded", false);
         }
     }
 

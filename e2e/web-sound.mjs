@@ -300,10 +300,11 @@ try {
     that(lost, 'one sound block of the network window was lost on purpose')
     await check('the network sound goes on after a lost block', 0.025, 0.025)
 
-    // A login window in the same account stays silent in the room and in the network sound.
+    // A login window in the pages' folder stays silent in the room and in the network sound. On
+    // localhost the login never finishes, so the window stays open.
     await own({ volume: 100, muted: true })
-    await app.setWebLoginUrl(url)
-    const loginHwnd = await win.evaluate(() => window.api.openWebAccountLogin('default'))
+    await app.setWebLoginUrl(url.replace('127.0.0.1', 'localhost'))
+    const loginHwnd = await win.evaluate(() => window.api.openWebAccountLogin())
     await check('the login window is silent in the room and on the network', 0, 0)
     if (loginHwnd) {
       execFileSync('powershell', [

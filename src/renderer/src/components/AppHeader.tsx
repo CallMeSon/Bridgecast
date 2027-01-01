@@ -141,7 +141,13 @@ export function AppHeader(p: Props): React.JSX.Element {
           iconLeading={Settings01}
           aria-label="Settings"
           aria-pressed={p.view === 'settings'}
-          className={cx(HEADER_ICON, 'gear hover:bg-secondary_hover')}
+          // The button colours its icon itself, so the open state has to say it for the icon.
+          className={cx(
+            HEADER_ICON,
+            'gear hover:bg-secondary_hover',
+            p.view === 'settings' &&
+              '*:data-icon:text-fg-brand-primary hover:*:data-icon:text-fg-brand-primary'
+          )}
           onPressStart={headerPressStart}
           onPress={headerPress(() => p.onSettings())}
         />

@@ -55,7 +55,6 @@ import { useSlideshow } from './slideshow'
 import { engineName } from '../../shared/playback'
 import {
   DEFAULT_WEB_ACCOUNT_ID,
-  defaultWebAccounts,
   type PptImportFormat,
   type PptPlayer,
   type WebAccount
@@ -1292,7 +1291,7 @@ function App({
   const pages = useWebPages()
   const [importFormat, setImportFormat] = useState<PptImportFormat>('odp')
   const [pptPlayer, setPptPlayer] = useState<PptPlayer>('powerpoint')
-  const [webAccounts, setWebAccounts] = useState<WebAccount[]>(defaultWebAccounts)
+  const [webAccounts, setWebAccounts] = useState<WebAccount[]>([])
   const [webAccount, setWebAccount] = useState<string>(DEFAULT_WEB_ACCOUNT_ID)
   // Set once a choice is saved. The question shows only while the choice is not what runs.
   const [restart, setRestart] = useState<'ask' | 'restarting' | null>(null)
@@ -1325,15 +1324,6 @@ function App({
     },
     [api]
   )
-  const addWebAccount = useCallback(
-    async (name: string) => {
-      const res = await api.addWebAccount!(name)
-      setWebAccounts(res.settings.webAccounts)
-      setWebAccount(res.settings.webAccount)
-      return res.account
-    },
-    [api]
-  )
   const renameWebAccount = useCallback(
     async (accountId: string, name: string) => {
       const saved = await api.renameWebAccount!(accountId, name)
@@ -1343,11 +1333,19 @@ function App({
     [api]
   )
   const openWebAccountLogin = useCallback(
-    async (accountId: string) => {
+    async (accountId?: string) => {
       await api.openWebAccountLogin!(accountId)
     },
     [api]
   )
+  const closeWebAccountLogin = useCallback(() => {
+    api.closeWebAccountLogin!().catch((e: unknown) => console.warn('[web] login not closed:', e))
+  }, [api])
+  const onWebLoginEnded = useCallback(
+    (cb: (finished: boolean) => void) => api.onWebLoginEnded!(cb),
+    [api]
+  )
+  const webAccountUsed = useCallback((accountId: string) => api.webAccountUsed!(accountId), [api])
   const signOutWebAccount = useCallback(
     async (accountId: string) => {
       await api.signOutWebAccount!(accountId)
@@ -1934,9 +1932,11 @@ function App({
                   accounts: webAccounts,
                   activeId: webAccount,
                   onSelect: selectWebAccount,
-                  onAdd: addWebAccount,
                   onRename: renameWebAccount,
                   onOpenLogin: openWebAccountLogin,
+                  onCloseLogin: closeWebAccountLogin,
+                  onLoginEnded: onWebLoginEnded,
+                  isUsed: webAccountUsed,
                   onSignOut: signOutWebAccount,
                   onRemove: removeWebAccount
                 }

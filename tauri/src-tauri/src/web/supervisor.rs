@@ -506,6 +506,12 @@ impl PageEngine for Supervisor {
         self.inner.engine()?.open_login(o)
     }
 
+    fn close_login(&self, profile: &str) {
+        if let Some(e) = self.inner.current() {
+            e.close_login(profile);
+        }
+    }
+
     fn close(&self, deck_id: &str) -> Result<(), String> {
         if let Ok(mut p) = self.inner.pages.lock() {
             p.remove(deck_id);

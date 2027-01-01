@@ -206,7 +206,10 @@ export function SettingsPage(p: Props): React.JSX.Element {
             {
               id: 'account',
               title: 'Account',
-              description: 'Web pages you add open logged in with the account in use.',
+              description:
+                p.webAccounts.accounts.length === 0
+                  ? 'No account yet. Web pages you add open logged in with your account.'
+                  : 'Web pages you add open logged in with the account in use.',
               control: <WebAccountsSection {...p.webAccounts} />
             }
           ]

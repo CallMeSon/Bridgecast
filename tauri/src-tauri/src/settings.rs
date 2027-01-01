@@ -34,7 +34,6 @@ pub fn sanitize_ppt_player(raw: &Value) -> &'static str {
 }
 
 pub const DEFAULT_WEB_ACCOUNT_ID: &str = "default";
-pub const DEFAULT_WEB_ACCOUNT_NAME: &str = "Main account";
 pub const MAX_WEB_ACCOUNTS: usize = 10;
 pub const WEB_ACCOUNT_NAME_MAX: usize = 40;
 
@@ -71,28 +70,15 @@ fn clean_web_account_name(raw: Option<&Value>) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-pub fn default_web_accounts() -> Value {
-    json!([{ "id": DEFAULT_WEB_ACCOUNT_ID, "name": DEFAULT_WEB_ACCOUNT_NAME }])
-}
-
+/// Saved website accounts: ids match Profiles.Folder, names are 1–40 chars and case-insensitively
+/// unique, at most 10. None after a fresh install.
 pub fn sanitize_web_accounts(raw: &Value) -> Value {
     let Some(arr) = raw.as_array() else {
-        return default_web_accounts();
+        return json!([]);
     };
-    let mut default_name = DEFAULT_WEB_ACCOUNT_NAME.to_string();
-    for item in arr {
-        if let Some(obj) = item.as_object()
-            && obj.get("id").and_then(Value::as_str) == Some(DEFAULT_WEB_ACCOUNT_ID)
-        {
-            if let Some(clean) = clean_web_account_name(obj.get("name")) {
-                default_name = clean;
-            }
-            break;
-        }
-    }
-    let mut out: Vec<Value> = vec![json!({ "id": DEFAULT_WEB_ACCOUNT_ID, "name": default_name })];
-    let mut seen_ids = std::collections::HashSet::from([DEFAULT_WEB_ACCOUNT_ID.to_string()]);
-    let mut seen_names = std::collections::HashSet::from([default_name.to_lowercase()]);
+    let mut out: Vec<Value> = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_names = std::collections::HashSet::new();
     for item in arr {
         if out.len() >= MAX_WEB_ACCOUNTS {
             break;
@@ -109,26 +95,36 @@ pub fn sanitize_web_accounts(raw: &Value) -> Value {
         let Some(name) = clean_web_account_name(obj.get("name")) else {
             continue;
         };
+        // The entry every install had before: it was never added by anyone. Its logins stay in
+        // the "default" folder, which the first account takes over.
+        if arr.len() == 1
+            && id == DEFAULT_WEB_ACCOUNT_ID
+            && name == "Main account"
+            && !obj.contains_key("loggedIn")
+        {
+            continue;
+        }
         let lower = name.to_lowercase();
         if seen_names.contains(&lower) {
             continue;
         }
         seen_ids.insert(id.to_string());
         seen_names.insert(lower);
-        out.push(json!({ "id": id, "name": name }));
+        let logged_in = obj.get("loggedIn").and_then(Value::as_bool).unwrap_or(false);
+        out.push(json!({ "id": id, "name": name, "loggedIn": logged_in }));
     }
     Value::Array(out)
 }
 
+/// The account in use: the saved one, else the first, else the "default" folder with no account.
 pub fn sanitize_web_account(raw: &Value, accounts: &Value) -> String {
-    if let Some(id) = raw.as_str()
-        && accounts
-            .as_array()
-            .is_some_and(|arr| arr.iter().any(|a| a.get("id").and_then(Value::as_str) == Some(id)))
-    {
-        return id.to_string();
-    }
-    DEFAULT_WEB_ACCOUNT_ID.to_string()
+    let list = accounts.as_array().map_or(&[][..], Vec::as_slice);
+    let id_of = |a: &Value| a.get("id").and_then(Value::as_str).map(ToString::to_string);
+    list.iter()
+        .find(|a| a.get("id").and_then(Value::as_str) == raw.as_str())
+        .or_else(|| list.first())
+        .and_then(id_of)
+        .unwrap_or_else(|| DEFAULT_WEB_ACCOUNT_ID.to_string())
 }
 
 pub fn sanitize_settings(raw: &Value) -> Value {
@@ -368,7 +364,7 @@ impl SettingsStore {
             .current
             .get("webAccounts")
             .cloned()
-            .unwrap_or_else(default_web_accounts);
+            .unwrap_or_else(|| json!([]));
         let clean = sanitize_web_account(&Value::String(account_id.to_string()), &accounts);
         self.update_field("webAccount", Value::String(clean))
     }
@@ -421,7 +417,7 @@ mod tests {
         assert_eq!(s["sendContentOnly"], json!(true));
         assert_eq!(s["pptImportFormat"], json!("odp"));
         assert_eq!(s["pptPlayer"], json!("powerpoint"));
-        assert_eq!(s["webAccounts"], json!([{ "id": "default", "name": "Main account" }]));
+        assert_eq!(s["webAccounts"], json!([]));
         assert_eq!(s["webAccount"], json!("default"));
         assert_eq!(s["canvas"], json!({ "width": 1920, "height": 1080 }));
         assert_eq!(s["audio"]["route"], json!("local"));
@@ -454,7 +450,7 @@ mod tests {
             "pptImportFormat": "odp",
             "pptPlayer": "bridgecast",
             "webChrome": false,
-            "webAccounts": [{ "id": "default", "name": "Main account" }],
+            "webAccounts": [{ "id": "default", "name": "Church", "loggedIn": true }],
             "webAccount": "default",
             "globalClicker": true,
             "clickerKeys": ["pagedown", "right", "down", "pageup", "left", "up"],
@@ -479,10 +475,7 @@ mod tests {
         fs::write(dir.join("settings.json"), r#"{ "pptPlayer": "powerpoint" }"#).unwrap();
 
         let mut store = SettingsStore::new(&dir);
-        assert_eq!(
-            store.get()["webAccounts"],
-            json!([{ "id": "default", "name": "Main account" }])
-        );
+        assert_eq!(store.get()["webAccounts"], json!([]));
         assert_eq!(store.get()["webAccount"], json!("default"));
         store.save_auto_advance(true).unwrap();
         assert_eq!(
@@ -494,15 +487,31 @@ mod tests {
     }
 
     #[test]
-    fn sanitize_web_accounts_puts_default_first_and_caps_at_ten() {
-        let mut raw: Vec<Value> = (0..12)
+    fn web_accounts_may_be_empty_and_keep_their_order_up_to_ten() {
+        let raw: Vec<Value> = (0..12)
             .map(|i| json!({ "id": format!("acc-{i}"), "name": format!("Account {i}") }))
             .collect();
-        raw.push(json!({ "id": "default", "name": "Primary" }));
         let cleaned = sanitize_web_accounts(&Value::Array(raw));
         let arr = cleaned.as_array().unwrap();
         assert_eq!(arr.len(), MAX_WEB_ACCOUNTS);
-        assert_eq!(arr[0], json!({ "id": "default", "name": "Primary" }));
-        assert_eq!(arr[1], json!({ "id": "acc-0", "name": "Account 0" }));
+        assert_eq!(
+            arr[0],
+            json!({ "id": "acc-0", "name": "Account 0", "loggedIn": false })
+        );
+        assert_eq!(sanitize_web_account(&json!("gone"), &cleaned), "acc-0");
+        assert_eq!(sanitize_web_account(&json!("gone"), &json!([])), "default");
+    }
+
+    #[test]
+    fn only_the_untouched_main_account_entry_goes() {
+        let alone = json!([{ "id": "default", "name": "Main account" }]);
+        assert_eq!(sanitize_web_accounts(&alone), json!([]));
+        let renamed = json!([{ "id": "default", "name": "Church" }]);
+        assert_eq!(
+            sanitize_web_accounts(&renamed),
+            json!([{ "id": "default", "name": "Church", "loggedIn": false }])
+        );
+        let added = json!([{ "id": "default", "name": "Main account", "loggedIn": true }]);
+        assert_eq!(sanitize_web_accounts(&added), added);
     }
 }

@@ -47,7 +47,7 @@ describe('loadSettings / saveSettings', () => {
       pptImportFormat: 'odp',
       pptPlayer: 'powerpoint',
       webChrome: false,
-      webAccounts: [{ id: 'default', name: 'Main account' }],
+      webAccounts: [],
       webAccount: 'default',
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -77,8 +77,8 @@ describe('loadSettings / saveSettings', () => {
       pptPlayer: 'bridgecast' as const,
       webChrome: true,
       webAccounts: [
-        { id: 'default', name: 'Main account' },
-        { id: 'work-1', name: 'Work' }
+        { id: 'default', name: 'Church', loggedIn: true },
+        { id: 'work-1', name: 'Work', loggedIn: false }
       ],
       webAccount: 'work-1',
       globalClicker: false,
@@ -140,7 +140,7 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       pptPlayer: 'powerpoint',
       webChrome: false,
-      webAccounts: [{ id: 'default', name: 'Main account' }],
+      webAccounts: [],
       webAccount: 'default',
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -170,7 +170,7 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       pptPlayer: 'powerpoint',
       webChrome: false,
-      webAccounts: [{ id: 'default', name: 'Main account' }],
+      webAccounts: [],
       webAccount: 'default',
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -464,46 +464,46 @@ describe('ndi setting', () => {
     expect(loadSettings(file).webChrome).toBe(true)
   })
 
-  it('webAccounts always keeps default, drops bad entries and caps at 10', () => {
-    expect(DEFAULT_SETTINGS.webAccounts).toEqual([{ id: 'default', name: 'Main account' }])
+  it('webAccounts may be empty, drops bad entries and caps at 10', () => {
+    expect(DEFAULT_SETTINGS.webAccounts).toEqual([])
     expect(DEFAULT_SETTINGS.webAccount).toBe('default')
 
     const many = [
-      { id: 'default', name: 'Church' },
+      { id: 'default', name: 'Church', loggedIn: true },
       { id: '../bad', name: 'Bad path' },
       { id: 'dup', name: 'church' },
       ...Array.from({ length: 12 }, (_, i) => ({ id: `acc-${i}`, name: `Account ${i}` }))
     ]
     const clean = sanitizeSettings({ webAccounts: many, webAccount: 'acc-2' })
     expect(clean.webAccounts).toHaveLength(10)
-    expect(clean.webAccounts[0]).toEqual({ id: 'default', name: 'Church' })
+    expect(clean.webAccounts[0]).toEqual({ id: 'default', name: 'Church', loggedIn: true })
+    expect(clean.webAccounts[1]).toEqual({ id: 'acc-0', name: 'Account 0', loggedIn: false })
     expect(clean.webAccounts.some((a) => a.id === '../bad')).toBe(false)
     expect(clean.webAccounts.some((a) => a.id === 'dup')).toBe(false)
     expect(clean.webAccount).toBe('acc-2')
 
-    const unknown = sanitizeSettings({ webAccounts: many, webAccount: 'missing' })
-    expect(unknown.webAccount).toBe('default')
+    // The account in use is one of the list, or the folder "default" when there is none.
+    expect(sanitizeSettings({ webAccounts: many, webAccount: 'missing' }).webAccount).toBe(
+      'default'
+    )
+    const guest = sanitizeSettings({ webAccounts: [{ id: 'a1', name: 'Guest' }] })
+    expect(guest.webAccount).toBe('a1')
+    expect(sanitizeSettings({ webAccounts: [], webAccount: 'a1' }).webAccount).toBe('default')
+  })
 
-    const noDefault = sanitizeSettings({ webAccounts: [{ id: 'a1', name: 'Guest' }] })
-    expect(noDefault.webAccounts).toEqual([
-      { id: 'default', name: 'Main account' },
-      { id: 'a1', name: 'Guest' }
+  it('only the untouched "Main account" entry of an old install goes', () => {
+    const alone = [{ id: 'default', name: 'Main account' }]
+    expect(sanitizeSettings({ webAccounts: alone }).webAccounts).toEqual([])
+    const renamed = [{ id: 'default', name: 'Church' }]
+    expect(sanitizeSettings({ webAccounts: renamed }).webAccounts).toEqual([
+      { id: 'default', name: 'Church', loggedIn: false }
     ])
-
-    const lateDefault = sanitizeSettings({
-      webAccounts: [
-        { id: 'a1', name: 'Guest' },
-        { id: 'default', name: 'Primary' }
-      ]
-    })
-    expect(lateDefault.webAccounts).toEqual([
-      { id: 'default', name: 'Primary' },
-      { id: 'a1', name: 'Guest' }
-    ])
+    const added = [{ id: 'default', name: 'Main account', loggedIn: true }]
+    expect(sanitizeSettings({ webAccounts: added }).webAccounts).toEqual(added)
   })
 
   it('validates web account names (1 to 40 chars, unique case-insensitively)', () => {
-    const existing = [{ id: 'default', name: 'Main account' }]
+    const existing = [{ id: 'default', name: 'Main account', loggedIn: false }]
     expect(validateWebAccountName('   ', existing)).toBe('Enter a name.')
     expect(validateWebAccountName('a'.repeat(41), existing)).toBe('Use 40 characters or fewer.')
     expect(validateWebAccountName('main account', existing)).toBe(

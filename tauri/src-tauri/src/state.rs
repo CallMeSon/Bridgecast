@@ -92,6 +92,8 @@ pub struct AppState {
     pub web: Option<Arc<crate::web::WebHost>>,
     /// Waits for output windows to pause a live web page before navigation (`web:held`).
     pub web_held_acks: Arc<crate::web::HeldAcks>,
+    /// The website login the console waits for.
+    pub web_login: crate::web::accounts::WebLogin,
     /// Active capture warnings reported by HDMI/OMT output windows (`web:captureWarnings`).
     pub web_capture_warnings: Vec<Value>,
     /// Last broadcast `{ hdmi, omt }` active outputs pair (`web:outputs`).
@@ -150,6 +152,7 @@ impl AppState {
             powerpoint: None,
             web: None,
             web_held_acks: Arc::new(crate::web::HeldAcks::new()),
+            web_login: Default::default(),
             web_capture_warnings: Vec::new(),
             last_web_outputs: None,
             #[cfg(windows)]
