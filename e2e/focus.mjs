@@ -136,7 +136,7 @@ const paint = (page, theme, accent) =>
   )
 
 /** One measurement of the focused control, on the screen's pixels. */
-async function measure(page, name, { scope, outside, tint }, theme, accent) {
+async function measure(page, name, { scope, outside, tint, top }, theme, accent) {
   const where = `${name}, ${theme}, ${accent}`
   const found = await lines(scope)
   if (found.length !== 1) return failures.push(`${where}: ${found.length} focus lines`)
@@ -144,16 +144,21 @@ async function measure(page, name, { scope, outside, tint }, theme, accent) {
   if (l.width !== 1.5) failures.push(`${where}: the line is ${l.width}px`)
   if (outside ? l.offset < 0 : l.offset !== -l.width)
     failures.push(`${where}: outline-offset is ${l.offset}px`)
-  // Across the left edge at half height, in device pixels (half CSS pixels).
-  const edge = l.x - l.offset - l.width
-  const clip = { x: Math.max(0, Math.floor(edge) - 6), y: l.y + l.h / 2 - 1, width: 18, height: 2 }
+  // Across the left edge at half height (`top`: down through the top edge, where a slider's
+  // filled track does not run), in device pixels (half CSS pixels).
+  const edge = (top ? l.y : l.x) - l.offset - l.width
+  const start0 = Math.max(0, Math.floor(edge) - 6)
+  const clip = top
+    ? { x: l.x + l.w / 2 - 1, y: start0, width: 2, height: 18 }
+    : { x: start0, y: l.y + l.h / 2 - 1, width: 18, height: 2 }
   const png = decodePng(await page.screenshot({ clip }))
   const had = failures.length
-  const row = Array.from({ length: png.width }, (_, x) =>
-    Array.from(png.data.subarray((png.width * 2 + x) * 4, (png.width * 2 + x) * 4 + 3))
-  )
+  const row = Array.from({ length: top ? png.height : png.width }, (_, i) => {
+    const at = (top ? png.width * i + 1 : png.width * 2 + i) * 4
+    return Array.from(png.data.subarray(at, at + 3))
+  })
   const isRing = (px) => px.every((v, i) => Math.abs(v - l.rgb[i]) < 24)
-  const from = Math.max(0, Math.round((edge - clip.x) * 2) - 2)
+  const from = Math.max(0, Math.round((edge - start0) * 2) - 2)
   const start = row.findIndex((px, x) => x >= from && isRing(px))
   if (start < 0) return failures.push(`${where}: the line is not on the screen`)
   let end = start
@@ -170,7 +175,7 @@ async function measure(page, name, { scope, outside, tint }, theme, accent) {
   }
   if (failures.length > had && accent === 'orange') {
     const hex = row.map((px) => px.map((v) => v.toString(16).padStart(2, '0')).join(''))
-    failures.push(`${where}: x ${l.x}, width ${l.w}, clip ${clip.x}, row ${hex.join(' ')}`)
+    failures.push(`${where}: x ${l.x}, width ${l.w}, from ${start0}, row ${hex.join(' ')}`)
   }
 }
 
@@ -297,7 +302,8 @@ try {
   const thumb = section('slider').getByRole('slider').first()
   await verify(page, 'slider thumb', thumb, {
     scope: thumb.locator('xpath=ancestor::*[@role="group"][1]'),
-    outside: true
+    outside: true,
+    top: true
   })
   if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 } finally {
@@ -323,13 +329,11 @@ function sheet(crops, [r, g, b]) {
   const out = Buffer.alloc(width * height * 4)
   for (let i = 0; i < out.length; i += 4) out.set([r, g, b, 255], i)
   for (const { c, x, y } of placed)
-    for (let line = 0; line < c.height; line++)
-      c.data.copy(
-        out,
-        ((y + line) * width + x) * 4,
-        line * c.width * 4,
-        (line * c.width + Math.min(c.width, width - x)) * 4
-      )
+    for (let line = 0; line < c.height; line++) {
+      const from = line * c.width * 4
+      const part = c.data.subarray(from, from + Math.min(c.width, width - x) * 4)
+      out.set(part, ((y + line) * width + x) * 4)
+    }
   return encodePng(width, height, out)
 }
 if (shotsDir) {

@@ -270,6 +270,14 @@
   outline: none !important;
 }
 
+/* The card's 1px edge lies over the tab strip: the strip with the focused tab is drawn above it. */
+:root:not([data-input='mouse'])
+  .dockview-theme-bridgecast
+  .dv-tabs-and-actions-container
+  > :has(.dv-tab:focus-visible) {
+  z-index: 6;
+}
+
 /* Panel roots fill their panel. Styles hang off these roots, so they also match in another
    window. */
 .dockview-theme-bridgecast .left,
