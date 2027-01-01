@@ -186,7 +186,7 @@ export function WebAccountsSection({
                 aria-label={`Account: ${active.name}`}
                 isDisabled={busy !== null}
                 data-testid="web-account-switcher"
-                className="group flex h-11 w-50 cursor-pointer items-center gap-2 rounded-lg bg-primary pr-3.5 pl-1.5 ring-1 ring-secondary ring-inset hover:bg-primary_hover disabled:cursor-not-allowed disabled:opacity-50 focus-line-expanded"
+                className="group flex h-11 w-50 cursor-pointer items-center gap-2 rounded-lg bg-bg-primary pr-3.5 pl-1.5 ring-1 ring-secondary ring-inset hover:bg-primary_hover disabled:cursor-not-allowed disabled:opacity-50 focus-line-expanded"
               >
                 <Avatar
                   size="sm"
@@ -223,7 +223,7 @@ export function WebAccountsSection({
                     }}
                   >
                     {/* `block min-h-0 border-0`: app.css styles every `header` element. */}
-                    <Dropdown.SectionHeader className="sticky top-0 z-10 block min-h-0 border-0 bg-primary px-4 pt-1.5 pb-0.5 text-xs font-semibold text-tertiary">
+                    <Dropdown.SectionHeader className="sticky top-0 z-10 block min-h-0 border-0 bg-bg-primary px-4 pt-1.5 pb-0.5 text-xs font-semibold text-tertiary">
                       Switch account
                     </Dropdown.SectionHeader>
                     {accounts.map((a) => (

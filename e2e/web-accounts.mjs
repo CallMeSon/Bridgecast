@@ -836,9 +836,9 @@ try {
   for (const mode of ['Dark', 'Light']) {
     await setTheme(mode)
     const theme = mode.toLowerCase()
-    await shot(`account-9-long-name-${theme}`)
     await switcher().click()
     await win.getByRole('menuitemradio', { name: longName }).waitFor()
+    await shot(`account-9-long-name-${theme}`)
     await shot(`account-10-ten-accounts-${theme}`)
     check(
       (await win.getByTestId('web-account-add').getAttribute('aria-disabled')) === 'true' &&
@@ -848,8 +848,11 @@ try {
     await win.keyboard.press('Escape')
     await win.getByRole('menu').waitFor({ state: 'detached' })
     await win.setViewportSize({ width: 800, height: 851 })
-    await switcher().waitFor()
+    await switcher().click()
+    await win.getByRole('menuitemradio', { name: longName }).waitFor()
     await shot(`account-11-800-${theme}`)
+    await win.keyboard.press('Escape')
+    await win.getByRole('menu').waitFor({ state: 'detached' })
     check(
       await switcher()
         .getByTitle(longName)
