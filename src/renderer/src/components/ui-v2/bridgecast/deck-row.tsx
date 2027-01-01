@@ -99,7 +99,7 @@ export function DeckRow({
         <span
           aria-hidden="true"
           className={cx(
-            'pointer-events-none absolute inset-y-0 left-0 w-0.75 group-focus-visible/row:left-[2.5px]',
+            'pointer-events-none absolute inset-y-0 left-0 w-0.75 group-focus-visible/row:left-0.75',
             isLive ? 'bg-brand-solid' : 'bg-fg-quaternary'
           )}
         />

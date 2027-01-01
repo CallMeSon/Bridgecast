@@ -72,11 +72,11 @@ export function DeckCard({
       className={cx(
         'group/card relative flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-lg p-1 pb-1.5 transition-colors select-none',
         isLive
-          ? 'focus-gap bg-brand-solid/10 ring-2 ring-brand-solid ring-inset focus-visible:ring-[4.5px]'
+          ? 'focus-gap bg-brand-solid/10 ring-2 ring-brand-solid ring-inset focus-visible:ring-5'
           : isNext
             ? 'outline-2 -outline-offset-2 outline-utility-blue-500 outline-dashed'
             : isSelected
-              ? 'focus-gap bg-tertiary ring-2 ring-fg-quaternary ring-inset focus-visible:ring-[4.5px]'
+              ? 'focus-gap bg-tertiary ring-2 ring-fg-quaternary ring-inset focus-visible:ring-5'
               : 'hover:bg-primary_hover',
         className
       )}

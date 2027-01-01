@@ -43,9 +43,9 @@
 .focus-line.focus-gap {
   box-shadow:
     inset 0 0 0 2.5px var(--color-bg-primary),
-    var(--tw-ring-offset-shadow, 0 0 #0000),
-    var(--tw-ring-shadow, 0 0 #0000),
-    var(--tw-shadow, 0 0 #0000);
+    var(--tw-ring-offset-shadow, 0 0 transparent),
+    var(--tw-ring-shadow, 0 0 transparent),
+    var(--tw-shadow, 0 0 transparent);
 }
 
 @theme inline {

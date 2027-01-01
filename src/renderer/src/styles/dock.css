@@ -261,13 +261,9 @@
   box-shadow: inset 0 -2px 0 var(--accent);
   font-weight: 600;
 }
-/* dockview lays its own grey line over a focused tab: it becomes the focus line. */
-.dockview-theme-bridgecast .dv-tab:focus-visible {
-  outline: none;
-}
-.dockview-theme-bridgecast .dv-tab:focus-visible::after {
-  outline: 1.5px solid var(--color-focus-ring) !important;
-  outline-offset: -1.5px;
+/* dockview lays its own grey line over a focused tab, on top of the focus line. */
+:root:not([data-input='mouse']) .dockview-theme-bridgecast .dv-tab:focus-visible::after {
+  outline: none !important;
 }
 
 /* Panel roots fill their panel. Styles hang off these roots, so they also match in another
