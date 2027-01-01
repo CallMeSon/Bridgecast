@@ -46,8 +46,9 @@
   - AC-035.25 Given the header, then there is no Event menu. [none]
   - AC-035.26 Given a tab that is not the air event, when it is middle-clicked, then the tab closes. [auto: smoke › "a middle click on the tab after Off air closes it"]
   - AC-035.27 Given a tab that is not the air event, when Delete is pressed on it, then the tab closes. [none]
-  - AC-035.28 Given the console header, then the "Header buttons" menu shows or hides Clicker, HDMI,
-    OMT, NDI, Sound and Canvas; all are on by default and the choice is saved in settings.json. [none]
+  - AC-035.28 Given Settings > Header buttons, then one switch per button shows or hides Clicker,
+    HDMI, OMT, NDI, Sound and Canvas in the console header; all are on by default and the choice is
+    saved in settings.json. [auto-blocked: #18]
   - AC-035.29 Given the HDMI, OMT or NDI chip, then its state is the dot only; a word appears for a
     warning or an error. [none]
   - AC-035.30 Given several event tabs, then a tab has no surface: semibold small text, 12 px
@@ -87,6 +88,7 @@
   - 2026-12-28 (owner) tabs that are not selected have a surface of their own instead of looking switched off
   - 2026-12-31 (owner) underline tabs, one on-air mark in the place of the ×, the header's buttons make room for the names, a select below 1024 px (replaces the 2026-12-28 surfaces)
   - 2027-01-01 (owner) the keyboard focus line of a tab goes round the whole tab, thin, and the tabs sit 4 px apart
+  - 2027-01-01 (owner) the "Header buttons" menu of the header moved into Settings
 
 ### F-036 Home
 - Status: active
@@ -118,7 +120,7 @@
   - AC-036.24 Given Home, then New event is always a primary button, also next to Open console or
     Back to console. [none]
   - AC-036.25 Given text in the search field, then a clear button empties it. [none]
-  - AC-036.26 Given Settings > Appearance > Single-key shortcuts is off (it is on by default), then N
+  - AC-036.26 Given Settings > Shortcuts and clicker > Single-key shortcuts is off (it is on by default), then N
     and / do nothing on Home. [none]
   - AC-036.27 Given Delete in a card menu, then it asks first, naming the event, then removes the event,
     its decks (slides and originals) and its KV from this PC. [none]

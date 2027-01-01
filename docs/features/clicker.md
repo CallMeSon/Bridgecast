@@ -35,7 +35,7 @@
   - AC-040.13 Given a register call throws (for example on Wayland), then the error is caught, the
     key counts as failed, and the app keeps running. [none]
   - AC-040.14 Given Bridgecast quits, then every key it claimed is released. [none]
-  - AC-040.15 Given Settings > Clicker, then the switch "Clicker works when Bridgecast is in the
+  - AC-040.15 Given Settings > Shortcuts and clicker, then the switch "Clicker works when Bridgecast is in the
     background" is on by default, each key button shows its label with aria-pressed, and every key
     button is disabled while the switch is off. [none]
   - AC-040.16 Given B or . is picked, then Settings says "B and . cannot be typed in other apps

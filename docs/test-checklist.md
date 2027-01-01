@@ -282,14 +282,15 @@ sungguhan** (`https://accounts.google.com`).
 Hanya bisa dicek di Windows. Tangkapan layar Electron di Linux dan Windows sudah dibandingkan dengan mockup; hal di bawah bergantung pada OS dan layar sungguhan.
 
 - [ ] Tema mengikuti sistem: Settings → Theme = Auto, lalu ganti Windows antara mode terang dan gelap (Settings → Personalization → Colors). Jendela ikut berganti tanpa restart; pilihan Light atau Dark di header menimpa Auto dan bertahan setelah restart.
-- [ ] Skala layar 125% dan 150%: tidak ada teks terpotong, tombol tumpang tindih, atau scroll horizontal di kolom Decks, Program dan panel kanan. Cek juga baris deck (tag LIVE, FROZEN, HOLD dan chip Vector tetap utuh) dan dialog Settings.
+- [ ] Skala layar 125% dan 150%: tidak ada teks terpotong, tombol tumpang tindih, atau scroll horizontal di kolom Decks, Program dan panel kanan. Cek juga baris deck (tag LIVE, FROZEN, HOLD dan chip Vector tetap utuh) dan halaman Settings.
 - [ ] Transport bar di jendela selebar 800px (lebar minimum), 1024px dan 1180px (dan skala 125%): Prev, posisi, Next, Freeze, KV, Black dan ikon suara muat satu baris di kolom Program; tidak ada tombol yang terpotong.
 - [ ] Ikon aplikasi di taskbar pada 16px dan 24px (skala 100% dan 125%): lengkungan ikon menyatu pada 16px, titik oranye tetap terlihat dan ikon tetap bisa dikenali. Cek juga ikon di Alt+Tab, jendela output dan installer.
-- [ ] Dialog Settings (ikon gerigi): terbuka di tengah, Tab tidak keluar dari dialog, Esc menutup dan fokus kembali ke gerigi; tema, aksen (termasuk Custom) dan Reduce motion tersimpan setelah restart; About menampilkan logo Bridgecast dan versi.
+- [ ] Halaman Settings (ikon gerigi): terbuka di bawah header, "Back to app", gerigi dan Esc kembali ke tampilan sebelumnya; tema, aksen (termasuk Custom) dan Reduce motion tersimpan setelah restart; Updates and version menampilkan logo Bridgecast dan versi.
+- [ ] Clicker sungguhan saat on air dengan halaman Settings terbuka: Next, Previous dan Black tetap jalan, juga sesudah mengklik menu samping, pilihan dan daftar dengan mouse; di kotak pencarian tidak ada slide yang berpindah karena huruf yang diketik.
 - [ ] Mode kontras tinggi Windows aktif: status LIVE, FROZEN, BLACK, KV dan NEXT masih terbaca (ikon dan kata, tidak hanya warna).
 
 - [ ] Header di laptop 1366x768 dengan HDMI, OMT dan NDI aktif: brand, Home, tab event, New, tema dan gerigi muat satu baris; tab yang tidak muat masuk ke menu overflow, tab live ditandai dan tetap terlihat; kolom Program tidak menyembunyikan judul atau tombol transport yang penting (key cap hilang di bawah 640px, baris rapat di bawah 520px).
-- [ ] Format impor sudah pindah: Settings → Import (antara Appearance dan Sound) menyimpan pilihan "Save imported PowerPoint files as" (LibreOffice .odp atau As imported), dan footer panel Decks tidak punya pilihan itu lagi. Impor PowerPoint baru memakai format yang dipilih, dan setelah restart pilihannya tetap.
+- [ ] Format impor sudah pindah: Settings → PowerPoint files menyimpan pilihan "Save imported PowerPoint files as" (LibreOffice .odp atau As imported), dan footer panel Decks tidak punya pilihan itu lagi. Impor PowerPoint baru memakai format yang dipilih, dan setelah restart pilihannya tetap.
 
 ## Home dan tab event (Windows)
 
@@ -388,7 +389,7 @@ silently.
       and popover, download, install while idle and relaunch on 0.1.1 with the library intact.
 - [ ] **Linux `.deb`** (self-update since the version after 0.1.4; older `.deb` installs show no
       update UI and need one manual install): install a `.deb` that has the updater, publish a
-      newer release, and check Settings > About > "Check for updates": the chip appears, the
+      newer release, and check Settings > Updates and version > "Check for updates": the chip appears, the
       download runs in the background, and "Restart and install" asks for the administrator
       password, installs with `dpkg` and relaunches on the new version with the library intact.
       Cancel the password dialog once: the app must stay on the old version and still work.
@@ -405,7 +406,7 @@ silently.
       "NDI Runtime already installed." and exit 0 at once, with no download and no UAC prompt.
       `build/install-ndi-runtime.ps1` already short-circuits on this case; verify it on Windows.
 - [ ] **Env switch:** start the installed 0.1.0 with `BRIDGECAST_NO_UPDATE_CHECK=1` and internet.
-      No chip, popover or check should appear; Settings > About shows only the version.
+      No chip, popover or check should appear; Settings > Updates and version shows only the version.
 
 ## PowerPoint on macOS (PowerPoint / Keynote / LibreOffice)
 

@@ -163,7 +163,7 @@ newer `.deb` installed by hand), and macOS builds are not published.
 
 1. Bump `"version"` in `package.json` and add a `## [X.Y.Z] - YYYY-MM-DD` section to
    `CHANGELOG.md`. Its newest version section becomes the release notes operators see under
-   Settings > About as "What's new".
+   Settings > Updates and version as "What's new".
 2. Commit on the release branch with a clean tracked tree, then run `npm run release:win` on
    Windows or `npm run release:linux` on Linux. It builds with publishing disabled, checks
    that the installer, update metadata (`.yml`) and blockmap exist in `dist/`, and attaches them

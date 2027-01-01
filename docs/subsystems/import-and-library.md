@@ -67,7 +67,7 @@ import:progress broadcasts ──▶ deck row progress bar / error
 | Platform | What happens                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Windows  | PowerPoint COM exports the deck (PNG + notes + PDF) via `scripts/export-pptx.ps1`                                                                                                     |
-| Linux    | `lo-bridge` converts/opens it in LibreOffice; Settings → Import chooses `.odp` (default) or the file as imported                                                                      |
+| Linux    | `lo-bridge` converts/opens it in LibreOffice; Settings → PowerPoint files chooses `.odp` (default) or the file as imported                                                                      |
 | macOS    | `convertPptx` in main: PowerPoint → PDF, else Keynote, else LibreOffice; the renderer draws the pages. With PowerPoint for Mac the deck keeps its PowerPoint file and can play native |
 
 `original.<ext>` is always the file as imported and is never modified; `source.<ext>` is
