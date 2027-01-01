@@ -9,6 +9,7 @@ on:
     branches: ['fix/tauri-**']
     paths:
       - .github/workflows/tauri.yml
+      - .github/workflows/tauri-build.yml
       - e2e/**
       - tauri/**
       - src/**
@@ -25,39 +26,7 @@ permissions:
 jobs:
   # The app is built once; the crash test and the screen suites run that binary side by side.
   build:
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target-e2e
-          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
-      - run: npm ci
-      - run: npm ci
-        working-directory: tauri
-      - run: npm run build:tauri:e2e
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tauri-e2e
-          retention-days: 7
-          path: |
-            target-e2e/debug
-            !target-e2e/debug/.fingerprint
-            !target-e2e/debug/build
-            !target-e2e/debug/deps
-            !target-e2e/debug/examples
-            !target-e2e/debug/incremental
-            !target-e2e/debug/*.pdb
-            !target-e2e/debug/*.lib
+    uses: ./.github/workflows/tauri-build.yml
 
   unit:
     runs-on: windows-latest
@@ -119,6 +88,8 @@ jobs:
       - run: node e2e/driver/run-tauri.mjs --no-build ${{ matrix.args }}
         env:
           DOCK_SHOTS: ${{ github.workspace }}\dock-shots
+          # The dock's random walk runs in dock.yml.
+          DOCK_SEEDS: 0
       # Pictures and step lists of what dock.mjs found; the other shards have none.
       - uses: actions/upload-artifact@v4
         if: always()

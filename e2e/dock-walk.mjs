@@ -1,7 +1,8 @@
 // The dock under random use, run by dock.mjs: seeded walks on the real dock with its rules checked
 // after every action, and repeated starts that watch for a layout marked modified with no action.
-// DOCK_SEEDS / DOCK_ACTIONS size the walk, DOCK_SEED=n runs one seed, DOCK_STEPS=<json file>
-// replays the steps of a fault, DOCK_SHOTS=<dir> saves a picture and the steps of each fault.
+// DOCK_SEEDS / DOCK_ACTIONS size the walk, DOCK_FIRST_SEED=n starts it at another seed, DOCK_SEED=n
+// runs one seed, DOCK_STEPS=<json file> replays the steps of a fault, DOCK_SHOTS=<dir> saves a
+// picture and the steps of each fault.
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -19,6 +20,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const POPOUT_URL = `${getBackend() === 'tauri' ? 'http://tauri.localhost' : 'app://bridgecast'}/popout.html`
 const SEEDS = Number(process.env.DOCK_SEEDS || 20)
+const FIRST_SEED = Number(process.env.DOCK_FIRST_SEED || 1)
 const ACTIONS = Number(process.env.DOCK_ACTIONS || 40)
 const SHOTS = process.env.DOCK_SHOTS
 // Replays spent on making one fault's step list shorter.
@@ -494,7 +496,7 @@ async function walk(check) {
   const found = new Map()
   const seeds = process.env.DOCK_SEED
     ? [Number(process.env.DOCK_SEED)]
-    : Array.from({ length: SEEDS }, (_, i) => i + 1)
+    : Array.from({ length: SEEDS }, (_, i) => FIRST_SEED + i)
   for (const seed of seeds) {
     const fault = await play({ rand: random(seed), count: ACTIONS })
     check(
