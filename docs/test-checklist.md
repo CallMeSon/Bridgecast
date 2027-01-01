@@ -191,25 +191,27 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 
 ## Akun website (Windows, aplikasi Rust)
 
-Yang diuji otomatis di GitHub (`e2e/web-accounts.mjs` dengan `web-bridge.exe` dan server uji lokal):
-isolasi cookie antar akun dan setelah restart, Log out saat tidak ada halaman terbuka, Remove yang
-memindahkan deck ke Main account dan menghapus folder yang terkunci di start berikutnya, penolakan saat
-on air, serta akun tidak dikenal jatuh ke Main account. **Hanya pemilik yang dapat menguji login Google
-sungguhan** (`https://accounts.google.com`).
+Yang diuji otomatis di GitHub (`e2e/web-accounts.mjs` dengan `web-bridge.exe` dan halaman uji
+lokal): pop-up login, login selesai menambah akun, login yang diputus tidak menambah apa pun,
+pengalih akun dan menunya, isolasi cookie antar akun dan setelah restart, Log out, Remove, folder
+yang terkunci dihapus di start berikutnya, penolakan saat on air. **Hanya pemilik yang dapat menguji
+login Google sungguhan** (`https://accounts.google.com`, selesai di `myaccount.google.com`).
 
-- [ ] **Login Google di Settings**: buka Settings > Website accounts, tekan **Log in…** pada Main
-      account. Jendela `Log in: Main account` terbuka di layar operator (bukan di layar HDMI), alamat
-      `https://accounts.google.com` terlihat jelas dan bisa diedit. Masuk dengan akun Google sungguhan;
-      catat bila Google menolak WebView2 (tidak ada spoofing user-agent). Tutup jendela login.
-- [ ] **Deck baru langsung login**: tambahkan deck web (mis. Google Slides / Canva dengan Sign in with
-      Google) — halaman langsung dalam keadaan login tanpa login ulang. Tutup dan buka lagi Bridgecast:
-      login tetap ada.
-- [ ] **Akun kedua**: tekan **Add account**, beri nama (mis. "Gereja"), login dengan akun Google lain,
-      tutup jendela. Di Add web page muncul pilihan **Account**. Tambahkan satu deck dengan akun
-      pertama dan satu dengan akun kedua: keduanya berjalan berdampingan dengan login masing-masing.
-- [ ] **Log out dan Remove**: Log out pada akun yang tidak punya deck terbuka (lalu buka deck baru
-      di akun itu: harus minta login lagi). Remove akun kedua: deck-nya pindah ke Main account dan
-      login akun kedua terhapus dari PC.
+- [ ] **Login Google pertama**: Settings > Website accounts, tekan **Log in**, lalu **Sign in with
+      Google**. Jendela browser terbuka di layar operator (bukan di layar HDMI) dengan alamat yang
+      terlihat. Masuk dengan akun Google sungguhan. Pop-up dan jendela browser menutup sendiri; akun
+      muncul dengan titik hijau dan nama akun Google (catat bila yang muncul "Account 1"), tidak
+      pernah alamat e-mail. Catat bila Google menolak WebView2 (tidak ada spoofing user-agent).
+- [ ] **Update dari versi sebelumnya yang sudah login di "Main account"**: "Main account" hilang.
+      Tekan Log in: Google seharusnya tidak meminta password lagi, dan akun itu yang pertama.
+- [ ] **Deck baru langsung login**: tambahkan deck web (mis. Google Slides / Canva dengan Sign in
+      with Google): halaman langsung dalam keadaan login. Tutup dan buka lagi Bridgecast: tetap.
+- [ ] **Akun kedua**: pengalih > **Add account**, login dengan akun Google lain. Di Add web page
+      muncul pilihan **Account**. Satu deck per akun berjalan berdampingan.
+- [ ] **Login diputus**: Add account, lalu tutup jendela browser sebelum selesai: pop-up menulis
+      "The browser was closed before the login was finished." dan tidak ada akun baru.
+- [ ] **Log out dan Remove**: Log out menghilangkan titik hijau; **Open browser** meminta login lagi.
+      Remove akun: deck-nya dibuka dengan akun pertama atau tanpa akun, sesuai pertanyaannya.
 
 ## Putar PPT asli (native slideshow)
 

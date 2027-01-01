@@ -792,7 +792,7 @@ try {
   check(
     (await win.getByTestId('web-account-login').count()) === 1 &&
       (await settings()).webAccounts.length === 0,
-    'removing the last account leads back to "Log in"'
+    'removing the last account leads back to the Log in button'
   )
   await unlockC()
   await restart()
