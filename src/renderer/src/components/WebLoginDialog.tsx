@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrandMark } from './BrandMark'
 import { GoogleLogo } from './GoogleLogo'
 import { XClose } from './icons'
@@ -38,12 +38,14 @@ export function WebLoginDialog({
   const body = useRef<HTMLDivElement>(null)
   const waiting = step === 'waiting'
   // The one button of the step that can be pressed.
-  const main = (): HTMLButtonElement | null | undefined =>
-    body.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+  const main = useCallback(
+    () => body.current?.querySelector<HTMLButtonElement>('button:not(:disabled)'),
+    []
+  )
 
   useEffect(() => {
     main()?.focus()
-  }, [step])
+  }, [main, step])
 
   useEffect(() => {
     if (!waiting) return
