@@ -183,11 +183,15 @@
   - AC-006.11 Given a deck set to Stretch, the KV on air still draws Fit. [auto: smoke › "KV on: the top layer is data-fit"]
   - AC-006.12 Given a short Decks panel, the Key visual is one row and the deck list keeps at least one full row or card. [none]
   - AC-006.13 Given a Decks panel at least 640 px wide and 200 px high, the Key visual is a column beside the deck list; in a narrower panel it sits below the list and its picture is at most 320 px wide. [none]
+  - AC-006.14 Given a KV, the line under its picture is the name of the file the operator chose; a KV chosen before Bridgecast kept that name reads "Key visual". [auto: smoke › "the KV tile names the chosen file"]
 - Changed: 2026-12-17, approved by owner (issue #83, panel sizes brief): the Key visual has a wide and a tall variant instead of stretching with the panel.
 - Code: src/shared/program.ts, src/renderer/src/components/Library.tsx, src/renderer/src/components/kv-layout.ts, src/renderer/src/components/TransportBar.tsx, src/main/library.ts
 - Tests:
   - src/shared/program.test.ts
   - src/renderer/src/components/kv-layout.test.ts
+  - src/main/library.test.ts
+  - tauri/src-tauri/src/library.rs
+  - e2e/smoke.mjs › "the KV tile names the chosen file"
   - e2e/smoke.mjs › "K: KV button pressed"
   - e2e/smoke.mjs › "K, B, K, K: KV and Black take turns and the slide comes back"
   - e2e/smoke.mjs › "STANDBY with a KV: the output shows the KV colour"

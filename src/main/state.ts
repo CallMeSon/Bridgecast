@@ -259,8 +259,13 @@ export class AppState {
 
   /** Remove a deck; if it is on the output, the output goes black. */
   removeDeck(eventId: string, deckId: string): ProgramState {
-    this.lib.removeDeck(eventId, deckId)
-    return this.refresh()
+    try {
+      this.lib.removeDeck(eventId, deckId)
+    } finally {
+      // Also when only its files could not be deleted: the deck is gone then.
+      this.refresh()
+    }
+    return this.current
   }
 
   /** Delete an event. Refused while a slide of it, or its KV, is on the output. */

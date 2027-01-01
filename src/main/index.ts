@@ -1062,8 +1062,8 @@ function registerIpc(
       } catch {
         editor.forget(deckId)
       }
+      syncWeb()
     }
-    syncWeb()
   })
 
   // Decks whose folder survived but whose id is in no event (two copies of the app used to
