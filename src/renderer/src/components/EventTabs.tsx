@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EventMeta } from '../../../shared/types'
 import type { Tally } from '../model'
+import { AirMark } from './AirMark'
+import { onAirName, type AirState } from './air-name'
+import { EventSelect } from './EventSelect'
+import { listOverflows } from './header-room'
 import { ChevronDown, HomeLine, Plus, X } from './icons'
+import { useMedia } from './use-media'
 import { MenuChoices, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
-import { StatusBadge } from './ui-v2/status-badge'
 import { HEADER_ICON, headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
@@ -18,7 +22,7 @@ interface Props {
   view: 'console' | 'home'
   /** The event the output belongs to. */
   airEvent: string | null
-  /** What the output shows; the air event's tab carries its tag unless this is idle. */
+  /** What the output shows; the air event's tab carries its mark unless this is idle. */
   airState: Tally
   onSelect(id: string): void
   onClose(id: string): void
@@ -31,8 +35,9 @@ interface Props {
 
 /**
  * The left of the header: Home, the open-event tabs, New. Closing a tab only removes the
- * tab (the caller never touches the output). Only the tab list shrinks; long names cut with
- * an ellipsis and the live tag stays. Look: Untitled underline tabs; behaviour: F-035.
+ * tab (the caller never touches the output). Names cut at 160 px; when the tabs do not fit,
+ * the header's buttons make room first (header-room.ts), then the row scrolls. Below 1024 px a
+ * select stands in for the tabs. Look: Untitled underline tabs; behaviour: F-035.
  */
 export function EventTabs({
   events,
@@ -53,8 +58,10 @@ export function EventTabs({
   const more = useRef<HTMLButtonElement>(null)
   const closeMenu = (): void => setMenuOpen(false)
   const compact = density === 'compact'
+  const narrow = useMedia('(max-width: 1023px)')
 
   const tabs = ids.flatMap((id) => events.find((e) => e.id === id) ?? [])
+  const airTab = airState === 'idle' ? undefined : tabs.find((t) => t.id === airEvent)
   const selected = view === 'console' ? current : null
   // Roving tabindex: the selected tab, else the first one, is the stop for Tab.
   const stop = tabs.some((t) => t.id === selected) ? selected : (tabs[0]?.id ?? null)
@@ -88,7 +95,7 @@ export function EventTabs({
     const ro = new ResizeObserver(reveal)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [selected, ids.length, airEvent, airState])
+  }, [selected, ids.length, airEvent, airState, narrow])
 
   // The All open events button appears while any tab is cut off by the list's edges.
   useEffect(() => {
@@ -96,8 +103,7 @@ export function EventTabs({
     if (!el) return
     const measure = (): void => {
       // The list scrolls when its tabs do not fit; a tab under the sticky on-air one counts too.
-      // One pixel of slack: subpixel layout must not read as a cut-off tab.
-      const over = el.scrollWidth > el.clientWidth + 1
+      const over = listOverflows(el)
       setOverflowing(over)
       // The trigger is gone: the menu goes with it and stays closed when overflow returns.
       if (!over) setMenuOpen(false)
@@ -110,7 +116,7 @@ export function EventTabs({
       ro.disconnect()
       el.removeEventListener('scroll', measure)
     }
-  }, [ids.length, events])
+  }, [ids.length, events, narrow])
 
   // A vertical wheel over the list scrolls it sideways.
   const onWheel = (e: React.WheelEvent<HTMLDivElement>): void => {
@@ -136,7 +142,7 @@ export function EventTabs({
       e.preventDefault()
       const id = tabs[at]?.id
       // The on-air tab cannot be closed: Delete does nothing on it, as there is no ×.
-      if (id && !(id === airEvent && airState !== 'idle')) onClose(id)
+      if (id && id !== airTab?.id) onClose(id)
       return
     }
     if (to < 0) return
@@ -165,72 +171,81 @@ export function EventTabs({
         onPress={headerPress(onHome)}
       />
       <span className="hsep" aria-hidden="true" />
-      <div
-        ref={list}
-        className="tabsbar items-stretch gap-1"
-        role="tablist"
-        aria-label="Open events"
-        onKeyDown={onKeyDown}
-        onWheel={onWheel}
-      >
-        {tabs.map((ev) => {
-          const live = ev.id === airEvent && airState !== 'idle'
-          const isSel = ev.id === selected
-          const isStop = ev.id === stop
-          return (
-            <div
-              key={ev.id}
-              className="otab group h-10 self-end rounded-t-md rounded-b-none border-x-0 border-t-0 border-b-2 border-transparent bg-secondary text-secondary hover:bg-quaternary hover:text-primary data-[selected]:border-brand-solid data-[selected]:bg-quaternary data-[selected]:text-primary data-[live]:ring-4 data-[live]:ring-(--panel)"
-              role="presentation"
-              data-selected={isSel || undefined}
-              data-live={live || undefined}
-              // Middle click closes the tab, as in a browser; never the on-air one. The press
-              // is cancelled so Windows does not start its autoscroll.
-              onMouseDown={(e) => {
-                if (e.button === 1) e.preventDefault()
-              }}
-              onAuxClick={(e) => {
-                if (e.button !== 1) return
-                e.preventDefault()
-                if (!live) onClose(ev.id)
-              }}
-            >
-              <Tip
-                content={live ? `${ev.name}, on air. Take it off air first.` : ev.name}
-                side="bottom"
+      {narrow ? (
+        tabs.length > 0 && (
+          <EventSelect
+            tabs={tabs}
+            shown={selected}
+            air={airTab ? { event: airTab, state: airState as AirState } : null}
+            onSelect={onSelect}
+            onClose={onClose}
+          />
+        )
+      ) : (
+        <div
+          ref={list}
+          className="tabsbar"
+          role="tablist"
+          aria-label="Open events"
+          onKeyDown={onKeyDown}
+          onWheel={onWheel}
+        >
+          {tabs.map((ev) => {
+            const live = ev === airTab
+            const isSel = ev.id === selected
+            const isStop = ev.id === stop
+            const name = live ? onAirName(ev.name, airState as AirState) : ev.name
+            return (
+              <div
+                key={ev.id}
+                className="otab gap-1 border-b-2 border-transparent px-0.5 text-sm font-semibold text-quaternary transition-colors duration-100 hover:text-secondary data-[selected]:border-fg-brand-primary data-[selected]:text-brand-secondary"
+                role="presentation"
+                data-selected={isSel || undefined}
+                data-live={live || undefined}
+                // Middle click closes the tab, as in a browser; never the on-air one. The press
+                // is cancelled so Windows does not start its autoscroll.
+                onMouseDown={(e) => {
+                  if (e.button === 1) e.preventDefault()
+                }}
+                onAuxClick={(e) => {
+                  if (e.button !== 1) return
+                  e.preventDefault()
+                  if (!live) onClose(ev.id)
+                }}
               >
-                <button
-                  type="button"
-                  role="tab"
-                  className="otab-main gap-2 px-2 text-sm font-medium"
-                  aria-selected={isSel}
-                  aria-label={live ? `${ev.name}, on air` : ev.name}
-                  tabIndex={isStop ? 0 : -1}
-                  onClick={() => onSelect(ev.id)}
-                >
-                  <span className="tn">{ev.name}</span>
-                  {live && (
-                    <StatusBadge status={airState as Exclude<Tally, 'idle'>} iconOnly size="sm" />
-                  )}
-                </button>
-              </Tip>
-              {!live && (
-                <button
-                  type="button"
-                  className="x rounded text-tertiary hover:bg-primary_hover hover:text-secondary"
-                  aria-label={`Close ${ev.name}`}
-                  title="Close tab"
-                  tabIndex={isStop ? 0 : -1}
-                  onClick={() => onClose(ev.id)}
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      {overflowing && (
+                <Tip content={live ? `${name}. Take it off air first.` : name} side="bottom">
+                  <button
+                    type="button"
+                    role="tab"
+                    className="otab-main gap-1"
+                    aria-selected={isSel}
+                    aria-label={name}
+                    tabIndex={isStop ? 0 : -1}
+                    onClick={() => onSelect(ev.id)}
+                  >
+                    <span className="tn">{ev.name}</span>
+                    {live && <AirMark state={airState as AirState} />}
+                  </button>
+                </Tip>
+                {/* The same 20 px as the mark, so a tab keeps its width on and off air. */}
+                {!live && (
+                  <button
+                    type="button"
+                    className="x grid size-5 flex-none place-items-center rounded-md p-0 text-quaternary hover:bg-secondary_hover hover:text-primary"
+                    aria-label={`Close ${ev.name}`}
+                    title="Close tab"
+                    tabIndex={isStop ? 0 : -1}
+                    onClick={() => onClose(ev.id)}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {!narrow && overflowing && (
         <ButtonWithTooltip
           ref={more}
           size="xs"
@@ -247,7 +262,7 @@ export function EventTabs({
           onPress={headerPress(() => setMenuOpen((open) => !open))}
         />
       )}
-      {overflowing && menuOpen && (
+      {!narrow && overflowing && menuOpen && (
         <MenuShell anchorRef={more} onClose={closeMenu}>
           <MenuList aria-label="All open events" data-testid="tab-menu" onClose={closeMenu}>
             <MenuChoices
@@ -255,7 +270,7 @@ export function EventTabs({
               chosen={selected ? [selected] : []}
               choices={tabs.map((ev) => ({
                 value: ev.id,
-                label: ev.id === airEvent && airState !== 'idle' ? `${ev.name}, on air` : ev.name
+                label: ev === airTab ? `${ev.name}, on air` : ev.name
               }))}
               onChoose={onSelect}
             />

@@ -73,6 +73,12 @@ header > * {
   flex: none;
   color: var(--text);
 }
+/* Where the event select replaces the tabs, the word gives it its room. */
+@media (max-width: 1023px) {
+  .brand-word {
+    display: none;
+  }
+}
 @media (max-width: 1279px) {
   header {
     padding: 0 12px;
@@ -90,12 +96,13 @@ header > * {
     display: none;
   }
 }
-/* Open-event tabs: only the tab list gives way. A long name is cut with an ellipsis, so the
-   live tag, New, HDMI, theme and settings controls never leave the window. */
+/* Open-event tabs (EventTabs): Untitled underline tabs. The list fills the header's height, so the
+   header's own bottom line is the line of the list and a tab's 2px line lies on it. */
 header > .evtabs {
   position: relative;
   flex: 0 1 auto;
   min-width: 0;
+  align-self: stretch;
   margin-right: auto;
   gap: 4px;
 }
@@ -122,27 +129,25 @@ header > .evtabs {
   background: var(--raised-hi);
   color: var(--text);
 }
-/* Only this list gives way. Tabs keep a readable width and the list scrolls when there are
-   more than fit (the selected tab is scrolled into view). */
+/* Only this list gives way. Tabs keep the width of their name (cut at 160px) and the list scrolls
+   when they do not fit (the selected tab is scrolled into view). --tab-max: header-room.ts. */
 .tabsbar {
   display: flex;
-  gap: 2px;
+  align-self: stretch;
+  gap: 12px;
   min-width: 0;
+  margin-bottom: -1px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   /* scroll-padding is set per selection in EventTabs: it clears the on-air tab on its side only. */
 }
 .otab {
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
-  /* Like a browser tab: as wide as its name, tag and close button, up to 210px; with many tabs
-     all shrink evenly down to 80px, where the tag, the close button and a few letters still fit. */
-  flex: 0 1 auto;
-  min-width: 80px;
-  max-width: 210px;
-  height: var(--h-sm);
-  border-radius: var(--r);
-  color: var(--text-2);
+  max-width: var(--tab-max, none);
 }
 .otab[data-live] {
   /* The on-air tab stays in view at either edge while the list is scrolled. */
@@ -150,48 +155,55 @@ header > .evtabs {
   left: 0;
   right: 0;
   z-index: 1;
-  background: var(--panel);
 }
-.otab:hover {
-  background: var(--raised);
+/* Its cover, so a tab scrolled under it does not shine through, 8px past each side. The sides are
+   shadows: they add no scroll width. The header's line runs on through all of it. */
+.otab[data-live]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -2px;
+  background: var(--color-bg-primary);
+  border-bottom: 1px solid var(--color-border-secondary);
+  box-shadow:
+    -8px -1px 0 var(--color-bg-primary),
+    8px -1px 0 var(--color-bg-primary),
+    -8px 0 0 var(--color-border-secondary),
+    8px 0 0 var(--color-border-secondary);
 }
-.otab[data-selected],
-.otab[data-live][data-selected] {
-  background: var(--raised-hi);
-  color: var(--text);
+/* The tab's own line again, above the cover. */
+.otab[data-live]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -2px;
+  border-bottom: 2px solid;
+  border-bottom-color: inherit;
 }
 .otab-main {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: 1 1 auto;
   min-width: 0;
-  height: 100%;
-  padding: 0 4px 0 12px;
-  font-size: 14px;
-  font-weight: 500;
+  height: 32px;
+  margin-top: 2px;
+  padding: 0;
+}
+/* The whole height of the header takes the press. */
+.otab-main::before {
+  content: '';
+  position: absolute;
+  inset: -10px 0;
 }
 .otab .tn {
   min-width: 32px;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.otab .stag[data-icon-only] {
-  margin-left: 2px;
-}
 .otab .x {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-right: 4px;
-  color: var(--text-3);
-}
-.otab .x:hover {
-  background: var(--raised-hi);
-  color: var(--text);
+  position: relative;
+  margin-top: 2px;
 }
 .otab-main:focus-visible,
 .otab .x:focus-visible,

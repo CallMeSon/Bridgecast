@@ -1392,13 +1392,13 @@ try {
     await sleep(1200)
     const names = [
       'Konferensi Nasional Transformasi Digital dan Inovasi Teknologi Indonesia Tahun 2026 Hari Kedua Sesi Pleno',
-      'Event 3',
-      'Event 4',
-      'Event 5',
-      'Event 6',
-      'Event 7',
-      'Event 8',
-      'Event 9'
+      'Workshop Event 3',
+      'Workshop Event 4',
+      'Workshop Event 5',
+      'Workshop Event 6',
+      'Workshop Event 7',
+      'Workshop Event 8',
+      'Workshop Event 9'
     ]
     for (const n of names) {
       await win.click('[data-testid=home-btn]')
@@ -1495,7 +1495,7 @@ try {
         await sleep(300)
         check(
           'Space on a tab menu item selects the tab and leaves the Program alone',
-          (await selectedTab()) === 'Event 6' && (await prog()) === before,
+          (await selectedTab()) === 'Workshop Event 6' && (await prog()) === before,
           `"${await selectedTab()}"`
         )
         const closed = async () => (await win.locator('[data-testid=tab-menu]').count()) === 0
@@ -1529,9 +1529,9 @@ try {
         )
         await setSize(1280, 720)
         await sleep(300)
-        // The same on Home, where the page paints over the header. Home's header has so few
-        // controls that eight tabs fit down to 1024: only the smallest window cuts one off.
-        await setSize(800, 640)
+        // The same on Home, where the page paints over the header. Home's header has few
+        // controls: only the narrowest window with tabs cuts one off.
+        await setSize(1024, 640)
         await win.click('[data-testid=home-btn]')
         await win.waitForSelector('[data-testid=home]')
         await trigger.click({ timeout: SHORT_WAIT })
@@ -1539,6 +1539,16 @@ try {
         await geometry('Home')
         await win.keyboard.press('Escape')
         await sleep(200)
+        // Below 1024 the tabs and their menu give way to the select, which lists them all.
+        await setSize(800, 640)
+        await sleep(300)
+        const options = await win.getByTestId('tab-select').locator('option:not([disabled])').count()
+        check(
+          'the event select lists every open tab on Home at 800 px',
+          options === 8 && (await trigger.count()) === 0,
+          `${options} options`
+        )
+        await shots('tabs-select-home')
         await setSize(1280, 720)
         await win.locator('.evtabs [role=tab]').first().click({ timeout: SHORT_WAIT })
         await sleep(300)
@@ -1569,7 +1579,11 @@ try {
         selectedTabName = ''
       }
     }
-    check('tab overflow menu opens the tab', selectedTabName === 'Event 5', `"${selectedTabName}"`)
+    check(
+      'tab overflow menu opens the tab',
+      selectedTabName === 'Workshop Event 5',
+      `"${selectedTabName}"`
+    )
     await win.keyboard.press('Escape').catch(() => {})
   })
 
