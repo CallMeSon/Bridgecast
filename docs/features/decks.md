@@ -333,6 +333,7 @@
   - src/main/settings.test.ts
   - src/shared/audio-levels.test.ts
   - src/renderer/src/model.test.ts
+  - native/ppt-player/tests/host.rs
 - Manual: docs/test-checklist.md › "Bridgecast player (Windows, aplikasi Rust)"
 - Changed:
   - 2026-12-31 (owner): a saved choice that differs from what runs opens a pop-up with "Restart now" or "Later"; restarting is allowed on air, with a warning

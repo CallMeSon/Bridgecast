@@ -686,7 +686,8 @@ try {
   await sleep(700)
   const slide1End = await hdmiPng()
   await dispatch({ type: 'next' })
-  let slide2Diff = 0
+  // NaN until a picture was compared: a wrong slide in the state must not read as an old picture.
+  let slide2Diff = NaN
   const slide2Out = await until(async () => {
     const s = (await state()).shown
     if (s?.index !== 1) return null
@@ -699,12 +700,12 @@ try {
   check(
     !!slide2Out,
     'Next after last click moves to slide 2',
-    `diff=${(slide2Diff * 100).toFixed(2)}%, shown=${sAfterSlide2?.index}:${sAfterSlide2?.step}`
+    `diff=${(slide2Diff * 100).toFixed(2)}%, shown=${sAfterSlide2?.index}:${sAfterSlide2?.step} ${sAfterSlide2?.playback}`
   )
 
   // 3. Back returns to slide 1 (step 3), and jump (goto) moves straight to slide 5 (video) and slide 6.
   await dispatch({ type: 'prev' })
-  let backDiff = 1
+  let backDiff = NaN
   const backOut = await until(async () => {
     const s = (await state()).shown
     if (s?.index !== 0) return null
@@ -717,7 +718,7 @@ try {
   check(
     !!backOut,
     'Back returns to the previous slide picture',
-    `diff_vs_s1=${(backDiff * 100).toFixed(2)}%, shown=${sAfterBack?.index}:${sAfterBack?.step}`
+    `diff_vs_s1=${(backDiff * 100).toFixed(2)}%, shown=${sAfterBack?.index}:${sAfterBack?.step} ${sAfterBack?.playback}`
   )
 
   // Confirm next deck (`autoDeck`) opened in advance while `anim` stays on air.

@@ -84,10 +84,8 @@ pub fn run_deck(
         let _ = prev.join();
     }
 
-    let opened = {
-        let _busy = BusyGuard::enter(&busy_since_ms);
-        catch_unwind(AssertUnwindSafe(|| open_deck(&params, &tx, &writer)))
-    };
+    // Not busy for `ping`: the app limits an open itself, and a missing answer ends every deck.
+    let opened = catch_unwind(AssertUnwindSafe(|| open_deck(&params, &tx, &writer)));
 
     let (mut player, mut pictures, audio, mut last_pos) = match opened {
         Ok(Ok(parts)) => parts,
@@ -315,6 +313,9 @@ fn open_deck(
     tx: &Sender<DeckCmd>,
     writer: &Writer,
 ) -> Result<OpenedDeck, (&'static str, String)> {
+    if std::env::var("PPT_PLAYER_HOST_TEST_SLOW_OPEN_DECK").is_ok_and(|v| v == params.deck_id) {
+        std::thread::sleep(Duration::from_secs(8));
+    }
     let path = Path::new(&params.file);
     let mut player = Player::open(path).map_err(|e| match e {
         PlayerError::Io(io_err) if io_err.kind() == ErrorKind::NotFound => (
