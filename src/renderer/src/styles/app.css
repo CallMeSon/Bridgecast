@@ -2185,6 +2185,7 @@ footer .empty {
   outline: none;
 }
 :root:not([data-input='mouse']) .th:focus-visible .im::after {
+  border: 0;
   outline: 1.5px solid var(--color-focus-ring);
   outline-offset: -1.5px;
   box-shadow:

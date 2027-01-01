@@ -204,7 +204,10 @@ async function verify(page, name, target, options = {}) {
   console.log([`checked - ${name}`, ...failures.slice(had)].join('\n  '))
 }
 
-const still = (page) => page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' })
+const still = (page) =>
+  page.addStyleTag({
+    content: '*,*::before,*::after{transition:none!important;animation:none!important}'
+  })
 
 // ---- The app's own surfaces.
 let app = await launch({ ELECTRON_RENDERER_URL: '' })
