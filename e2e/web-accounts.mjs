@@ -540,7 +540,25 @@ try {
   for (const mode of ['Dark', 'Light']) {
     await setTheme(mode)
     const theme = mode.toLowerCase()
+    await win.mouse.move(0, 0)
     await shot(`account-4-logged-in-${theme}`)
+    check(
+      await switcher().evaluate((el) => {
+        const token = (name) => {
+          const probe = document.body.appendChild(document.createElement('i'))
+          probe.style.color = `var(${name})`
+          const colour = getComputedStyle(probe).color
+          probe.remove()
+          return colour
+        }
+        const dot = el.querySelector('[data-avatar] span.bg-fg-success-secondary')
+        return (
+          getComputedStyle(el).backgroundColor === token('--color-bg-primary_alt') &&
+          getComputedStyle(dot).boxShadow.includes(token('--color-bg-primary'))
+        )
+      }),
+      `the switcher and the ring of its dot have the background colours (${theme})`
+    )
     await switcher().focus()
     await win.keyboard.press('Enter')
     await win.getByRole('menuitemradio', { name: accA.name }).waitFor()

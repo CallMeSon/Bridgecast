@@ -186,12 +186,12 @@ export function WebAccountsSection({
                 aria-label={`Account: ${active.name}`}
                 isDisabled={busy !== null}
                 data-testid="web-account-switcher"
-                className="group flex h-11 w-50 cursor-pointer items-center gap-2 rounded-lg bg-bg-primary pr-3.5 pl-1.5 ring-1 ring-secondary ring-inset hover:bg-primary_hover disabled:cursor-not-allowed disabled:opacity-50 focus-line-expanded"
+                className="group flex h-11 w-50 cursor-pointer items-center gap-2 rounded-lg bg-primary_alt pr-3.5 pl-1.5 ring-1 ring-secondary ring-inset hover:bg-primary_hover disabled:cursor-not-allowed disabled:opacity-50 focus-line-expanded"
               >
                 <Avatar
                   size="sm"
                   initials={initials(active.name)}
-                  border
+                  contentClassName="outline-1 -outline-offset-1 outline-secondary_alt"
                   status={active.loggedIn ? 'online' : undefined}
                 />
                 <span

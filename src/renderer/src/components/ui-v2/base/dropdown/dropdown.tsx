@@ -136,7 +136,9 @@ const DropdownItem = ({
                 size="xs"
                 src={avatarUrl}
                 initials={initials}
-                border={!!initials}
+                contentClassName={
+                  initials ? 'outline-1 -outline-offset-1 outline-secondary_alt' : undefined
+                }
                 alt={label}
                 className="size-5"
               />
