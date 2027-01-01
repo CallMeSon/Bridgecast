@@ -744,10 +744,12 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
                     </Dropdown.Item>
                   ))}
                 </Dropdown.Section>
-                <Dropdown.Separator />
-                <Dropdown.Item icon={LogOut01} onAction={signOut}>
-                  Sign out of all websites
-                </Dropdown.Item>
+                {!api.openWebAccountLogin && <Dropdown.Separator />}
+                {!api.openWebAccountLogin && (
+                  <Dropdown.Item icon={LogOut01} onAction={signOut}>
+                    Sign out of all websites
+                  </Dropdown.Item>
+                )}
               </Dropdown.Menu>
             </Dropdown.Popover>
           </Dropdown.Root>

@@ -158,6 +158,19 @@ jobs:
         env:
           PPT_QUIET_E2E: '0'
         run: node e2e/web-snapshot.mjs --backend=tauri
+      - name: E2E website accounts
+        timeout-minutes: 15
+        env:
+          PPT_QUIET_E2E: '0'
+          WEB_ACCOUNTS_ARTIFACTS: e2e-artifacts/web-accounts
+        run: node e2e/web-accounts.mjs --backend=tauri
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-accounts-artifacts
+          retention-days: 7
+          path: e2e-artifacts/web-accounts
+          if-no-files-found: ignore
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
       - name: E2E web deck sound
         timeout-minutes: 10

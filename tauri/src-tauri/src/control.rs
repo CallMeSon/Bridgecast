@@ -588,6 +588,17 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        ("POST", "/e2e/web-login-url") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            if let Ok(mut st) = state.lock() {
+                st.e2e_login_url = body
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("GET", "/e2e/engine") => {
             // Like `globalThis.__pptEngine` of the Electron app.
             let fake = state.lock().ok().and_then(|st| st.engine_fake.clone());

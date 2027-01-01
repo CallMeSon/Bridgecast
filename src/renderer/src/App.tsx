@@ -51,7 +51,13 @@ import { HoldWarning } from './components/HoldWarning'
 import { EditErrorBanner, NativeFallbackWarning, PendingBanner } from './components/NativeNotices'
 import { useSlideshow } from './slideshow'
 import { engineName } from '../../shared/playback'
-import type { PptImportFormat, PptPlayer } from '../../shared/settings'
+import {
+  DEFAULT_WEB_ACCOUNT_ID,
+  defaultWebAccounts,
+  type PptImportFormat,
+  type PptPlayer,
+  type WebAccount
+} from '../../shared/settings'
 import {
   canInstallNow,
   releaseNotesLines,
@@ -1200,9 +1206,9 @@ function App({
 
   // Web decks. Main checks the address again; its refusal goes back to the dialog.
   const setWebUrl = useCallback(
-    async (deckId: string, url: string) => {
+    async (deckId: string, url: string, profile?: string) => {
       const target = eventRef.current
-      await api.setWebUrl(deckId, url)
+      await api.setWebUrl(deckId, url, profile)
       await reloadDecks(target)
     },
     [api, reloadDecks]
@@ -1224,10 +1230,10 @@ function App({
   // A new page opens in Prepare (log in, close pop-ups) before anyone takes it to air. The id comes
   // from main's answer; if there is none, no window opens.
   const addWeb = useCallback(
-    async (url: string, name: string | undefined) => {
+    async (url: string, name: string | undefined, profile?: string) => {
       const target = eventRef.current
       if (!target) throw new Error('Choose an event first, then add the web page.')
-      const added = await api.addWebDeck(target, url, name)
+      const added = await api.addWebDeck(target, url, name, profile)
       if (added?.id) prepareWeb(added.id)
       await reloadDecks(target)
     },
@@ -1260,6 +1266,8 @@ function App({
   const pages = useWebPages()
   const [importFormat, setImportFormat] = useState<PptImportFormat>('odp')
   const [pptPlayer, setPptPlayer] = useState<PptPlayer>('powerpoint')
+  const [webAccounts, setWebAccounts] = useState<WebAccount[]>(defaultWebAccounts)
+  const [webAccount, setWebAccount] = useState<string>(DEFAULT_WEB_ACCOUNT_ID)
   // Set once a choice is saved. The question shows only while the choice is not what runs.
   const [restart, setRestart] = useState<'ask' | 'restarting' | null>(null)
   useEffect(() => {
@@ -1268,9 +1276,67 @@ function App({
       .then((s) => {
         setImportFormat(s.pptImportFormat)
         setPptPlayer(s.pptPlayer)
+        setWebAccounts(s.webAccounts)
+        setWebAccount(s.webAccount)
       })
       .catch((e: unknown) => console.warn('[settings] PowerPoint settings failed to load:', e))
+    return api.onOutputSettings((s) => {
+      setWebAccounts(s.webAccounts)
+      setWebAccount(s.webAccount)
+    })
   }, [api])
+  const webAccountsSupported =
+    Boolean(api.openWebAccountLogin) && !/Linux/i.test(navigator.userAgent)
+  const libraryWebAccounts = useMemo(
+    () => (webAccountsSupported ? { accounts: webAccounts, active: webAccount } : undefined),
+    [webAccountsSupported, webAccounts, webAccount]
+  )
+  const selectWebAccount = useCallback(
+    async (accountId: string) => {
+      const saved = await api.setWebAccount!(accountId)
+      setWebAccounts(saved.webAccounts)
+      setWebAccount(saved.webAccount)
+    },
+    [api]
+  )
+  const addWebAccount = useCallback(
+    async (name: string) => {
+      const res = await api.addWebAccount!(name)
+      setWebAccounts(res.settings.webAccounts)
+      setWebAccount(res.settings.webAccount)
+      return res.account
+    },
+    [api]
+  )
+  const renameWebAccount = useCallback(
+    async (accountId: string, name: string) => {
+      const saved = await api.renameWebAccount!(accountId, name)
+      setWebAccounts(saved.webAccounts)
+      setWebAccount(saved.webAccount)
+    },
+    [api]
+  )
+  const openWebAccountLogin = useCallback(
+    async (accountId: string) => {
+      await api.openWebAccountLogin!(accountId)
+    },
+    [api]
+  )
+  const signOutWebAccount = useCallback(
+    async (accountId: string) => {
+      await api.signOutWebAccount!(accountId)
+    },
+    [api]
+  )
+  const removeWebAccount = useCallback(
+    async (accountId: string) => {
+      const saved = await api.removeWebAccount!(accountId)
+      setWebAccounts(saved.webAccounts)
+      setWebAccount(saved.webAccount)
+      await reloadDecks(eventRef.current)
+    },
+    [api, reloadDecks]
+  )
   const changeImportFormat = useCallback(
     (format: PptImportFormat) => {
       const before = importFormat
@@ -1632,6 +1698,7 @@ function App({
       holdDeckId: holdDeckId(steady),
       onAddWeb: addWeb,
       onSetWebUrl: setWebUrl,
+      webAccounts: libraryWebAccounts,
       onReloadWeb: reloadWeb,
       onPrepareWeb: prepareWeb,
       engine: slideshow.status.decks,
@@ -1799,6 +1866,20 @@ function App({
             running: runningPptPlayer,
             onChange: changePptPlayer
           }
+        }
+        webAccounts={
+          webAccountsSupported
+            ? {
+                accounts: webAccounts,
+                activeId: webAccount,
+                onSelect: selectWebAccount,
+                onAdd: addWebAccount,
+                onRename: renameWebAccount,
+                onOpenLogin: openWebAccountLogin,
+                onSignOut: signOutWebAccount,
+                onRemove: removeWebAccount
+              }
+            : undefined
         }
         update={update}
         updateNotes={updateNotes}

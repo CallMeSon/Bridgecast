@@ -10,7 +10,9 @@ import {
   DEFAULT_HDMI,
   DEFAULT_PPT_IMPORT_FORMAT,
   DEFAULT_SEND_CONTENT_ONLY,
+  DEFAULT_WEB_ACCOUNT_ID,
   DEFAULT_WEB_CHROME,
+  defaultWebAccounts,
   sanitizeSettings,
   type Settings
 } from '../shared/settings'
@@ -30,6 +32,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   pptImportFormat: DEFAULT_PPT_IMPORT_FORMAT,
   pptPlayer: 'powerpoint',
   webChrome: DEFAULT_WEB_CHROME,
+  webAccounts: defaultWebAccounts(),
+  webAccount: DEFAULT_WEB_ACCOUNT_ID,
   globalClicker: DEFAULT_GLOBAL_CLICKER,
   clickerKeys: [...DEFAULT_CLICKER_KEYS],
   updates: DEFAULT_UPDATES

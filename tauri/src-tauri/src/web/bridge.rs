@@ -6,7 +6,9 @@
 //! A helper that will not end after stdin closed is killed alone; no browser process is killed by
 //! the app (the helper owns its environment).
 
-use super::engine::{EventSink, HELPER_STOPPED, NavState, OpenOptions, Opened, PageEngine, PageEvent};
+use super::engine::{
+    EventSink, HELPER_STOPPED, LoginOptions, NavState, OpenOptions, Opened, PageEngine, PageEvent,
+};
 use crate::helper::{self, HelperOwner, HelperTexts};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -173,6 +175,16 @@ impl Inner {
                     self.emit(PageEvent::Hung(d));
                 }
             }
+            Some("loginFocus") => {
+                if let Some(focused) = ev.get("focused").and_then(Value::as_bool) {
+                    self.emit(PageEvent::LoginFocus(focused));
+                }
+            }
+            Some("loginClosed") => {
+                if let Some(profile) = ev.get("profile").and_then(Value::as_str) {
+                    self.emit(PageEvent::LoginClosed(profile.to_string()));
+                }
+            }
             _ => {}
         }
     }
@@ -317,9 +329,36 @@ impl PageEngine for BridgeEngine {
     }
 
     fn sign_out(&self, profile: &str) -> Result<(), String> {
-        self.live()?
+        self.inner
+            .start()?
             .request("signOut", json!({ "profile": profile }), OPEN_TIMEOUT)
             .map(|_| ())
+    }
+
+    fn open_login(&self, o: &LoginOptions) -> Result<String, String> {
+        let live = self.inner.start()?;
+        let reply = live.request(
+            "openLogin",
+            json!({
+                "profile": o.profile,
+                "name": o.name,
+                "url": o.url,
+                "x": o.x,
+                "y": o.y,
+                "width": o.width,
+                "height": o.height
+            }),
+            OPEN_TIMEOUT,
+        )?;
+        self.inner.helper.clear_error();
+        Ok(reply
+            .get("windowId")
+            .and_then(|w| {
+                w.as_str()
+                    .map(ToString::to_string)
+                    .or_else(|| w.as_i64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default())
     }
 
     fn close(&self, deck_id: &str) -> Result<(), String> {
@@ -402,6 +441,19 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       Send @{ event = 'status'; deckId = $r.deckId; status = 'loading' }
       Send @{ event = 'nav'; deckId = $r.deckId; url = $r.url; title = 'Fake'; canGoBack = $false; canGoForward = $false; loading = $true; cursor = 'default' }
       Send @{ event = 'status'; deckId = $r.deckId; status = 'ready' }
+    }
+    'openLogin' {
+      Send @{ id = $r.id; ok = $true; windowId = '888'; reused = $false }
+      Send @{ event = 'loginFocus'; focused = $true }
+      Send @{ event = 'loginFocus'; focused = $false }
+      Send @{ event = 'loginClosed'; profile = $r.profile }
+    }
+    'signOut' {
+      if ($r.profile -eq 'fail-me') {
+        Send @{ id = $r.id; ok = $false; code = 'signout'; message = 'Could not log out of this account.' }
+      } else {
+        Send @{ id = $r.id; ok = $true }
+      }
     }
     'reload' { Send @{ id = $r.id; ok = $pages.ContainsKey($r.deckId); message = 'The web page is not open.' } }
     'snapshot' { Send @{ id = $r.id; ok = $true; png = 'AAAA' } }
@@ -597,5 +649,41 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         });
         assert_eq!(engine.open("d1", &opts()).unwrap_err(), HELPER_START_FAILED);
         assert_eq!(engine.helper_error().as_deref(), Some(HELPER_START_FAILED));
+    }
+
+    #[test]
+    fn open_login_and_sign_out_start_helper_on_demand_and_report_failures() {
+        let r = rig("login-signout");
+        let win = r
+            .engine
+            .open_login(&LoginOptions {
+                profile: "work".into(),
+                name: "Work".into(),
+                url: "https://accounts.google.com".into(),
+                x: 100,
+                y: 80,
+                width: 960,
+                height: 720,
+            })
+            .unwrap();
+        assert_eq!(win, "888");
+        assert_eq!(
+            r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
+            PageEvent::LoginFocus(true)
+        );
+        assert_eq!(
+            r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
+            PageEvent::LoginFocus(false)
+        );
+        assert_eq!(
+            r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
+            PageEvent::LoginClosed("work".into())
+        );
+        r.engine.sign_out("work").unwrap();
+        assert_eq!(
+            r.engine.sign_out("fail-me").unwrap_err(),
+            "Could not log out of this account."
+        );
+        r.engine.shutdown();
     }
 }

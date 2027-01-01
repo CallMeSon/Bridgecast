@@ -121,6 +121,13 @@ impl WebDeps for RealDeps {
         }
     }
 
+    fn login_focus(&self, focused: bool) {
+        if let Some(clicker) = self.app.try_state::<crate::clicker::ClickerHandle>() {
+            clicker.focus.window("web-login", focused);
+            clicker.sync();
+        }
+    }
+
     fn level(&self, deck_id: &str) -> f64 {
         self.state.lock().map_or(0.0, |mut st| {
             // The deck on air by what is shown, the others by the library.

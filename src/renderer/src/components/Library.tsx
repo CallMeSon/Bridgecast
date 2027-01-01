@@ -32,6 +32,7 @@ import {
 import { canNative, playbackOf, type EngineName, type EngineState } from '../../../shared/playback'
 import type { ShownSlide } from '../../../shared/program'
 import { webDomain, type WebStatus } from '../../../shared/web'
+import { DEFAULT_WEB_ACCOUNT_ID, type WebAccount } from '../../../shared/settings'
 import { thumbUrl, type ImportProgress } from '../../../shared/ipc'
 import { DECK_FITS, sanitizeFit, type DeckFit } from '../../../shared/canvas'
 import { sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
@@ -138,9 +139,11 @@ interface Props {
   /** The web deck on HOLD (live or frozen, lost its connection): its row shows the HOLD chip. */
   holdDeckId: string | null
   /** Adds a web deck to the active event; rejects with a user-facing message. */
-  onAddWeb(url: string, name: string | undefined): Promise<void>
-  /** Changes the page of a web deck; rejects with a user-facing message. */
-  onSetWebUrl(deckId: string, url: string): Promise<void>
+  onAddWeb(url: string, name: string | undefined, profile?: string): Promise<void>
+  /** Changes the page (and optionally account) of a web deck; rejects with a user-facing message. */
+  onSetWebUrl(deckId: string, url: string, profile?: string): Promise<void>
+  /** Named website accounts (Rust app on Windows) for the Add web page / Edit URL select. */
+  webAccounts?: { accounts: readonly WebAccount[]; active: string }
   onReloadWeb(deckId: string): void
   onPrepareWeb(deckId: string): void
   /** Session state of each native deck (the chip of its row). */
@@ -1570,8 +1573,23 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   url: deckById.get(webDialog.deckId)?.web?.url ?? ''
                 }
           }
-          onSubmit={(url, name) =>
-            webDialog === 'add' ? p.onAddWeb(url, name) : p.onSetWebUrl(webDialog.deckId, url)
+          webAccounts={
+            p.webAccounts
+              ? {
+                  accounts: p.webAccounts.accounts,
+                  initial:
+                    webDialog === 'add'
+                      ? p.webAccounts.active
+                      : (p.webAccounts.accounts.find(
+                          (a) => a.id === deckById.get(webDialog.deckId)?.web?.profile
+                        )?.id ?? DEFAULT_WEB_ACCOUNT_ID)
+                }
+              : undefined
+          }
+          onSubmit={(url, name, profile) =>
+            webDialog === 'add'
+              ? p.onAddWeb(url, name, profile)
+              : p.onSetWebUrl(webDialog.deckId, url, profile)
           }
           onClose={(restoreFocus) => {
             const target = webDialog

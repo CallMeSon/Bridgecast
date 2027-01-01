@@ -682,6 +682,16 @@ mod tests {
     }
 
     #[test]
+    fn login_window_focus_counts_as_bridgecast_focus() {
+        let focus = Focus::default();
+        assert!(!focus.any());
+        focus.window("web-login", true);
+        assert!(focus.any(), "focused login window keeps clicker keys released");
+        focus.window("web-login", false);
+        assert!(!focus.any(), "losing login window focus allows background clicker again");
+    }
+
+    #[test]
     fn keys_another_app_keeps_are_reported_by_label() {
         let mut i = live();
         i.keys = vec!["escape".into(), "pagedown".into()];

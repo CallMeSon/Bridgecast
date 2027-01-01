@@ -43,6 +43,19 @@ pub struct Opened {
     pub audio_pipe: Option<String>,
 }
 
+/// Everything `open_login` needs: profile folder name, display name, initial URL and operator
+/// display rectangle.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoginOptions {
+    pub profile: String,
+    pub name: String,
+    pub url: String,
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
+}
+
 /// Navigation state of a page (`web:navState`, the shape of `WebNavState` in `shared/web.ts`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct NavState {
@@ -91,6 +104,10 @@ pub enum PageEvent {
     Exited,
     /// A new helper opened the page again: its window and pipe are new.
     Reopened(String),
+    /// The login window gained or lost OS focus (so the background clicker pauses while typing).
+    LoginFocus(bool),
+    /// The operator closed the login window of this profile.
+    LoginClosed(String),
 }
 
 pub type EventSink = Arc<dyn Fn(PageEvent) + Send + Sync>;
@@ -120,6 +137,7 @@ pub trait PageEngine: Send + Sync {
     /// The deck went on or off the output (a page on air may not open a window).
     fn set_live(&self, deck_id: &str, live: bool);
     fn sign_out(&self, profile: &str) -> Result<(), String>;
+    fn open_login(&self, o: &LoginOptions) -> Result<String, String>;
     fn close(&self, deck_id: &str) -> Result<(), String>;
     /// Never returns while the helper hangs (the supervisor's heartbeat).
     fn ping(&self) -> Result<(), String>;
@@ -151,6 +169,14 @@ pub struct FakeEngine {
     /// The last size each page was told.
     #[cfg(test)]
     pub sizes: Mutex<HashMap<String, (i64, i64)>>,
+    /// Profiles signed out (tests read them).
+    #[cfg(test)]
+    pub signed_out: Mutex<Vec<String>>,
+    /// Scripted failure returned by `sign_out`.
+    #[cfg(test)]
+    pub sign_out_error: Mutex<Option<String>>,
+    /// Login windows opened (tests read them).
+    pub logins: Mutex<Vec<LoginOptions>>,
     /// Scripted page snapshot (base64 PNG).
     #[cfg(test)]
     pub png: Mutex<Option<String>>,
@@ -168,6 +194,11 @@ impl FakeEngine {
             inputs: Mutex::new(Vec::new()),
             #[cfg(test)]
             sizes: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            signed_out: Mutex::new(Vec::new()),
+            #[cfg(test)]
+            sign_out_error: Mutex::new(None),
+            logins: Mutex::new(Vec::new()),
             #[cfg(test)]
             png: Mutex::new(None),
             sink: Mutex::new(None),
@@ -198,6 +229,16 @@ impl FakeEngine {
             zoom: 1.0,
             cursor: "default".into(),
         }));
+    }
+
+    #[cfg(test)]
+    pub fn emit_login_focus(&self, focused: bool) {
+        self.emit(PageEvent::LoginFocus(focused));
+    }
+
+    #[cfg(test)]
+    pub fn emit_login_closed(&self, profile: &str) {
+        self.emit(PageEvent::LoginClosed(profile.to_string()));
     }
 
     fn emit(&self, ev: PageEvent) {
@@ -337,8 +378,27 @@ impl PageEngine for FakeEngine {
 
     fn set_live(&self, _deck_id: &str, _live: bool) {}
 
-    fn sign_out(&self, _profile: &str) -> Result<(), String> {
+    fn sign_out(&self, profile: &str) -> Result<(), String> {
+        #[cfg(test)]
+        {
+            if let Some(err) = self.sign_out_error.lock().ok().and_then(|e| e.clone()) {
+                return Err(err);
+            }
+            if let Ok(mut s) = self.signed_out.lock() {
+                s.push(profile.to_string());
+            }
+        }
+        #[cfg(not(test))]
+        let _ = profile;
         Ok(())
+    }
+
+    fn open_login(&self, o: &LoginOptions) -> Result<String, String> {
+        self.guard()?;
+        if let Ok(mut l) = self.logins.lock() {
+            l.push(o.clone());
+        }
+        Ok("login-fake".into())
     }
 
     fn close(&self, deck_id: &str) -> Result<(), String> {

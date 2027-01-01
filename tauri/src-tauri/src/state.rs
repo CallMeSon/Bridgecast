@@ -73,6 +73,9 @@ pub struct AppState {
     /// The decks whose captured pictures a test makes itself.
     #[cfg(feature = "e2e")]
     pub fake_streams: std::collections::HashSet<String>,
+    /// Test override for the URL opened by `web_account_open_login` (never set in production).
+    #[cfg(feature = "e2e")]
+    pub e2e_login_url: Option<String>,
     pub web_url: String,
     pub net: Option<NetHandle>,
     pub clicker: Option<ClickerHandle>,
@@ -134,6 +137,10 @@ impl AppState {
             fake_pptx_import: None,
             #[cfg(feature = "e2e")]
             fake_streams: Default::default(),
+            #[cfg(feature = "e2e")]
+            e2e_login_url: std::env::var("BRIDGECAST_E2E_LOGIN_URL")
+                .ok()
+                .filter(|s| !s.is_empty()),
             web_url,
             net: None,
             clicker: None,

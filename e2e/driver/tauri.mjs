@@ -595,6 +595,10 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/web-frame', { deckId })
     },
 
+    async setWebLoginUrl(url) {
+      await ctrlJson('POST', '/e2e/web-login-url', { url })
+    },
+
     /** Refuses every capture of the network window until it is called with false. */
     async refuseCapture(refuse) {
       await ctrlJson('POST', '/e2e/refuse-capture', { refuse })
