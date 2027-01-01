@@ -483,6 +483,8 @@ try {
     await page.waitForTimeout(400)
     check(JSON.stringify(await program()) === was, what)
   }
+  // Space is Next: start the checks from the first slide, with room for two steps.
+  await page.evaluate(() => window.api.dispatch({ type: 'goto', index: 0 }))
   check(await at(0), 'the show is on air at slide 1')
   const onAir = JSON.stringify(await program())
   await open()
