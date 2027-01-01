@@ -146,6 +146,22 @@ function copyEvent(ev: EventMeta): EventMeta {
   return copy
 }
 
+/**
+ * Windows refuses to delete a folder while something still has a file in it open: a page's last
+ * picture, a virus scanner. Tried again for half a second at most, as the app waits for it.
+ * (`maxRetries` of rmSync does not cover EBUSY.)
+ */
+function removeFolder(dir: string): void {
+  for (let left = 4; ; left--) {
+    try {
+      return fs.rmSync(dir, { recursive: true, force: true })
+    } catch (e) {
+      if (left === 0) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 125)
+    }
+  }
+}
+
 /** Writes a thumbnail image of `src` to `dest`; throws on failure. */
 export type ThumbWriter = (src: string, dest: string) => void
 
@@ -208,6 +224,7 @@ export class Library {
           if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) delete e[k]
         }
         if (e.archived !== true) delete e.archived
+        if (typeof ev.kvName !== 'string') delete ev.kvName
       }
       return events
     } catch {
@@ -373,9 +390,9 @@ export class Library {
     for (const id of ev.deckIds) {
       if (this.eventOfDeck(id) !== null) continue
       this.deckCache.delete(id)
-      fs.rmSync(this.deckDir(id), { recursive: true, force: true })
+      removeFolder(this.deckDir(id))
     }
-    fs.rmSync(this.kvDir(ev.id), { recursive: true, force: true })
+    removeFolder(this.kvDir(ev.id))
   }
 
   eventOfDeck(deckId: string): string | null {
@@ -845,7 +862,13 @@ export class Library {
     }
     this.saveEvents()
     this.deckCache.delete(deckId)
-    fs.rmSync(this.deckDir(deckId), { recursive: true, force: true })
+    try {
+      removeFolder(this.deckDir(deckId))
+    } catch (e) {
+      throw new Error(
+        `The deck was removed, but its files could not be deleted. Close any program that has them open. (${e instanceof Error ? e.message : String(e)})`
+      )
+    }
   }
 
   private kvDir(eventId: string): string {
@@ -891,7 +914,7 @@ export class Library {
     const dir = this.kvDir(eventId)
     const file = `${randomUUID()}.${ext}`
     const target = path.join(dir, file)
-    const previous = ev.kv
+    const { kv: previous, kvName: previousName } = ev
     try {
       fs.mkdirSync(dir, { recursive: true })
       fs.copyFileSync(src, target)
@@ -899,10 +922,13 @@ export class Library {
         throw new Error('The KV file is too large. Use an image of 50 MB or less.')
       }
       ev.kv = file
+      ev.kvName = path.basename(src)
       this.saveEvents()
     } catch (err) {
       ev.kv = previous
+      ev.kvName = previousName
       if (previous === undefined) delete ev.kv
+      if (previousName === undefined) delete ev.kvName
       fs.rmSync(target, { force: true })
       throw err
     }
@@ -931,16 +957,18 @@ export class Library {
     return (await this.ensureThumbAt(full, dest)) ? dest : full
   }
 
-  /** Remove the event's KV (file and field). No-op without a KV. Returns the updated event. */
+  /** Remove the event's KV (file and fields). No-op without a KV. Returns the updated event. */
   clearKv(eventId: string): EventMeta {
     const ev = this.findEvent(eventId)
-    const previous = ev.kv
+    const { kv: previous, kvName } = ev
     if (previous !== undefined) {
       delete ev.kv
+      delete ev.kvName
       try {
         this.saveEvents()
       } catch (err) {
         ev.kv = previous
+        if (kvName !== undefined) ev.kvName = kvName
         throw err
       }
       this.removeKvFile(eventId, previous)

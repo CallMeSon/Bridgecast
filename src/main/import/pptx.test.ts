@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -79,6 +79,65 @@ describe('friendlyError', () => {
       'This presentation has a password. Remove it in PowerPoint, then import again.'
     )
   })
+  it('names the real error of a failure it does not know', () => {
+    expect(friendlyError('FAILED: line 71: Call was rejected.\r\n')).toBe(
+      'PowerPoint import failed. Close the file in PowerPoint, then try again. (FAILED: line 71: Call was rejected.)'
+    )
+  })
+})
+
+describe.runIf(process.platform === 'win32')('the export script', () => {
+  const dirs: string[] = []
+  const tmp = (): string => {
+    dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'bc-export-')))
+    return dirs.at(-1)!
+  }
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Reflect.deleteProperty(process, 'resourcesPath')
+    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
+  })
+  /** An export script that fails with `error` as often as `times` says, then exports one slide. */
+  function fakeScript(error: string, times: number): () => number {
+    const dir = tmp()
+    const runs = path.join(dir, 'runs.txt')
+    fs.mkdirSync(path.join(dir, 'scripts'))
+    fs.writeFileSync(
+      path.join(dir, 'scripts', 'export-pptx.ps1'),
+      `param($Path, $OutDir, $Width)
+Add-Content -LiteralPath '${runs}' -Value 'run'
+if (@(Get-Content -LiteralPath '${runs}').Count -le ${times}) { [Console]::Error.WriteLine('${error}'); exit 2 }
+New-Item -ItemType Directory -Force (Join-Path $OutDir '_export') | Out-Null
+Set-Content -LiteralPath (Join-Path $OutDir '_export\\Slide1.png') -Value 'x'
+'{"width":16,"height":9}'
+`
+    )
+    Object.defineProperty(process, 'resourcesPath', { configurable: true, value: dir })
+    return () => fs.readFileSync(runs, 'utf8').trim().split(/\r?\n/).length
+  }
+
+  it('runs once more when PowerPoint was still closing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const runs = fakeScript('BUSY: The RPC server is unavailable. (0x800706BA)', 1)
+    expect((await importPptx('deck.pptx', tmp(), 1920)).slides).toHaveLength(1)
+    expect(runs()).toBe(2)
+  }, 60_000)
+
+  it('tries only once more, and not at all when trying again cannot help', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let runs = fakeScript('FAILED: line 71: no', 9)
+    await expect(importPptx('deck.pptx', tmp(), 1920)).rejects.toThrow('(FAILED: line 71: no)')
+    expect(runs()).toBe(2)
+    runs = fakeScript('PASSWORD: x', 9)
+    await expect(importPptx('deck.pptx', tmp(), 1920)).rejects.toThrow('has a password')
+    expect(runs()).toBe(1)
+  }, 60_000)
+
+  it.runIf(process.env.CI)('says that a PC has no PowerPoint', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const file = path.resolve(__dirname, '../../../fixtures/sample-4x3.pptx')
+    await expect(importPptx(file, tmp(), 1920)).rejects.toThrow('PowerPoint was not found')
+  }, 60_000)
 })
 
 describe.runIf(process.platform === 'win32' && process.env.PPT_E2E === '1')(

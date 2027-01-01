@@ -727,20 +727,25 @@ fn slides_reorder(
 }
 
 #[tauri::command]
-fn decks_remove(
+async fn decks_remove(
     app: AppHandle,
     st: State<'_, ManagedState>,
     event_id: String,
     deck_id: String,
 ) -> Result<(), String> {
-    let mut guard = lock_state(&st)?;
-    let folder = guard.lib.remove_deck(&event_id, &deck_id)?;
-    if let Some(editor) = &guard.editor {
-        editor.forget(&deck_id);
-    }
-    let (prog, changed, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-    folder
+    let folder = {
+        let mut guard = lock_state(&st)?;
+        let folder = guard.lib.remove_deck(&event_id, &deck_id)?;
+        if let Some(editor) = &guard.editor {
+            editor.forget(&deck_id);
+        }
+        let (prog, changed, new_owner) = guard.refresh();
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        folder
+    };
+    tauri::async_runtime::spawn_blocking(move || library::delete_deck_folder(&folder))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 fn deck_editor(st: &State<'_, ManagedState>) -> Result<Arc<slideshow::editor::DeckEditor>, String> {
