@@ -204,6 +204,7 @@
   - e2e/dock.mjs › "drag refused: a third cell on the right"
   - e2e/dock-drag.mjs › "panel content left over another cell does not take the drag"
   - e2e/dock-walk.mjs › "a baseline taken mid-resize stays unmodified"
+  - e2e/dock-walk.mjs › "a dock laid out after the resize settle stays unmodified"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:

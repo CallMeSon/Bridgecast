@@ -730,7 +730,9 @@ export const DockArea = memo(function DockArea({
     }
     host.addEventListener('pointerdown', onPointerDown, true)
     const observer = new ResizeObserver(onResize)
-    observer.observe(host)
+    // What dockview sizes, not the host: it lays out in a later frame, and a plain resize reports
+    // nothing, so a settle counted from the host's change can still read the old size (#242).
+    observer.observe(host.querySelector('.dv-grid-view') ?? host)
     // Before the first apply: this listener must run before dockview's own pop-out teardown,
     // which docks the pop-outs back when the window closes; that must not reach the store.
     const onUnload = (): void => {
