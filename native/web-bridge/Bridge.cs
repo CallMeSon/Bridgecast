@@ -13,7 +13,7 @@ namespace WebBridge
     /// Protocol (one JSON object per line, UTF-8, stderr diagnostics):
     ///   request {"id":N,"cmd":"open|openLogin|navigate|reload|back|forward|setZoom|resize|input|setMuted|signOut|close|ping", ...}
     ///   reply   {"id":N,"ok":true,...} | {"id":N,"ok":false,"code":"...","message":"..."}
-    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"loginFocus"|"loginClosed"|"exited", ...}
+    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"loginFocus"|"loginPage"|"loginName"|"loginClosed"|"exited", ...}
     /// Threads: the reader thread answers `ping` by itself (a busy UI thread reads as a hang),
     /// every other command runs in order on the UI thread that hosts the WebView2 windows, except
     /// `snapshot`, which runs beside them.
@@ -288,6 +288,7 @@ namespace WebBridge
             string name = Io.Str(a, "name", "Main account");
             string url = Io.Str(a, "url", "https://accounts.google.com");
             if (string.IsNullOrEmpty(url)) url = "https://accounts.google.com";
+            string finishedHost = Io.Str(a, "finishedHost", "myaccount.google.com");
             Profiles.Folder(userData, profile);
             if (!PageWindow.NavigationAllowed(url))
                 throw new BridgeException("url", "This address cannot be opened.");
@@ -325,7 +326,9 @@ namespace WebBridge
             }, focused =>
             {
                 Io.Event("loginFocus", new Dictionary<string, object> { { "focused", focused } });
-            });
+            }, finishedHost,
+            (host, finished) => Io.Event("loginPage", new Dictionary<string, object> { { "host", host }, { "finished", finished } }),
+            accountName => Io.Event("loginName", new Dictionary<string, object> { { "name", accountName } }));
             loginWindow = win;
             return new Dictionary<string, object>
             {

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using PptBridge;
@@ -11,14 +12,19 @@ namespace WebBridge
     /// Normal resizable window for signing in to a website account in one WebView2 profile.
     /// Placed on the operator display (never on the output display). Shows the full address in an
     /// editable bar so the operator can verify where they enter credentials or visit another site.
-    /// Privacy rule: never injects scripts, never changes the user agent, and never logs or sends
-    /// any URL, title, cookie, password or e-mail address.
+    /// Privacy rule: never changes the user agent, and never logs or sends a full URL, title, cookie,
+    /// password or e-mail address. It sends the host of each page, and on the finished host only it
+    /// runs one read-only script that gives back the account name.
     /// </summary>
     sealed class LoginWindow : Form
     {
         private readonly string profile;
         private readonly Action<string, bool> onClosed;
         private readonly Action<bool> onFocus;
+        private readonly string finishedHost;
+        private readonly Action<string, bool> onPage;
+        private readonly Action<string> onName;
+        private bool finished;
         private readonly Panel toolbar;
         private readonly Button backButton;
         private readonly Button forwardButton;
@@ -36,8 +42,12 @@ namespace WebBridge
         public string Profile { get { return profile; } }
         public string WindowId { get { return ((long)Handle).ToString(); } }
 
-        private LoginWindow(string profile, string accountName, Action<string, bool> onClosed, Action<bool> onFocus)
+        private LoginWindow(string profile, string accountName, Action<string, bool> onClosed, Action<bool> onFocus,
+            string finishedHost, Action<string, bool> onPage, Action<string> onName)
         {
+            this.finishedHost = finishedHost;
+            this.onPage = onPage;
+            this.onName = onName;
             this.profile = profile;
             this.onClosed = onClosed;
             this.onFocus = onFocus;
@@ -141,11 +151,12 @@ namespace WebBridge
         public static async Task<LoginWindow> OpenAsync(
             string profile, string accountName, string url,
             int x, int y, int width, int height,
-            CoreWebView2Environment env, Action<string, bool> onClosed, Action<bool> onFocus)
+            CoreWebView2Environment env, Action<string, bool> onClosed, Action<bool> onFocus,
+            string finishedHost, Action<string, bool> onPage, Action<string> onName)
         {
             if (!PageWindow.NavigationAllowed(url))
                 throw new BridgeException("url", "This address cannot be opened.");
-            var w = new LoginWindow(profile, accountName, onClosed, onFocus);
+            var w = new LoginWindow(profile, accountName, onClosed, onFocus, finishedHost, onPage, onName);
             w.Bounds = new Rectangle(x, y, Math.Max(480, width), Math.Max(400, height));
             w.Show();
             Native.SetWindowPos(
@@ -202,11 +213,49 @@ namespace WebBridge
             };
             core.SourceChanged += (_, __) => SyncAddress();
             core.HistoryChanged += (_, __) => SyncNavButtons();
-            core.NavigationCompleted += (_, __) =>
+            core.NavigationCompleted += (_, e) =>
             {
                 SyncAddress();
                 SyncNavButtons();
+                ReportArrival(e.IsSuccess);
             };
+        }
+
+        /// <summary>The account button is the element labelled "Google Account: Name (e-mail)", in any language.</summary>
+        private const string NameScript = @"(function (host) {
+  if (location.protocol !== 'https:' || location.hostname !== host) return { name: null };
+  for (const el of document.querySelectorAll('[aria-label]')) {
+    const m = /^[^:\uFF1A]*[:\uFF1A]\s*(\S[\s\S]*?)\s*\([^\s()]+@[^\s()]+\)\s*$/.exec(el.getAttribute('aria-label'));
+    if (m) return { name: m[1].replace(/\s+/g, ' ') };
+  }
+  return { name: null };
+})";
+
+        /// <summary>Login finished: the main frame arrived, without an error, at https on the finished host.</summary>
+        private async void ReportArrival(bool success)
+        {
+            Uri at;
+            if (core == null || !Uri.TryCreate(core.Source, UriKind.Absolute, out at)) return;
+            bool arrived = success && !finished && at.Scheme == Uri.UriSchemeHttps
+                && string.Equals(at.Host, finishedHost, StringComparison.OrdinalIgnoreCase);
+            if (arrived) finished = true;
+            onPage(at.Host, arrived);
+            if (!arrived) return;
+            string name = null;
+            try
+            {
+                string call = NameScript + "(" + new JavaScriptSerializer().Serialize(finishedHost.ToLowerInvariant()) + ")";
+                // The account button can arrive after the page: ten tries, half a second apart.
+                for (int i = 0; i < 10 && name == null && !closed; i++)
+                {
+                    if (i > 0) await Task.Delay(500);
+                    if (closed) break;
+                    name = Io.Str(Io.Parse(await core.ExecuteScriptAsync(call)), "name");
+                }
+            }
+            // The type only: a message could carry page content.
+            catch (Exception ex) { Io.Log("account name: " + ex.GetType().Name); }
+            if (!closed) onName(name);
         }
 
         private void ResizeWebView()

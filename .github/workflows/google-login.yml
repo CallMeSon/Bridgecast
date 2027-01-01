@@ -1,0 +1,32 @@
+# Throwaway measurement (branch measure/google-login): never merged into main.
+name: Google login measurement
+
+on:
+  push:
+    branches: [measure/google-login]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the helper
+        shell: powershell
+        run: |
+          ./scripts/build-web-bridge.ps1
+          New-Item -ItemType Directory google-login | Out-Null
+          Copy-Item native/web-bridge/bin/Release/net48/* google-login -Recurse
+          Copy-Item native/web-bridge/login-test/test-login.* google-login
+      - name: Run the test against our own pages
+        shell: powershell
+        timeout-minutes: 10
+        run: ./native/web-bridge/login-test/ci.ps1 -App "$PWD/google-login"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: google-login
+          path: google-login
+          if-no-files-found: error
