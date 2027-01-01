@@ -54,7 +54,7 @@ export function VolumeNumber({
   }
 
   return (
-    <span className={className ? `level-num ${className}` : 'level-num'}>
+    <span className={`level-num focus-within-line ${className ?? ''}`}>
       <input
         type="text"
         inputMode="numeric"

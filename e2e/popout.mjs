@@ -288,7 +288,7 @@ try {
     // Focus ring is visible on keyboard focus.
     const ring = await win.evaluate(() => {
       const s = getComputedStyle(document.activeElement)
-      return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2
+      return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1
     })
     check('keyboard focus shows a ring on the button', ring)
 

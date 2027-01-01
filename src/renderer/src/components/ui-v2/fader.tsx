@@ -148,7 +148,7 @@ export function Fader({
                     cx(
                       'left-1/2 box-border size-4 rounded-full bg-slider-handle-bg shadow-md ring-2 ring-slider-handle-border ring-inset',
                       isFocusVisible && !isDisabled
-                        ? 'outline-2 outline-offset-2 outline-focus-ring'
+                        ? 'focus-line outline-offset-2'
                         : 'outline-hidden',
                       isDisabled
                         ? 'cursor-not-allowed'

@@ -271,7 +271,7 @@ export function Home(p: Props): React.JSX.Element {
       >
         <button
           type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 px-5 py-2.5 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 px-5 py-2.5 text-left"
           aria-label={`Open ${ev.name}`}
           data-open={p.openIds.includes(ev.id)}
           data-live={live}
@@ -313,7 +313,7 @@ export function Home(p: Props): React.JSX.Element {
       >
         <button
           type="button"
-          className="flex w-full cursor-pointer flex-col gap-2 rounded-2xl p-2 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="flex w-full cursor-pointer flex-col gap-2 rounded-2xl p-2 text-left"
           aria-label={`Open ${ev.name}`}
           data-open={p.openIds.includes(ev.id)}
           data-live={live}

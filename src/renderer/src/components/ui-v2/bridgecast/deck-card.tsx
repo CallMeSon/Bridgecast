@@ -70,13 +70,13 @@ export function DeckCard({
         }
       }}
       className={cx(
-        'group/card relative flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-lg p-1 pb-1.5 transition-colors outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+        'group/card relative flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-lg p-1 pb-1.5 transition-colors select-none',
         isLive
-          ? 'bg-brand-solid/10 ring-2 ring-brand-solid ring-inset'
+          ? 'focus-gap bg-brand-solid/10 ring-2 ring-brand-solid ring-inset focus-visible:ring-[4.5px]'
           : isNext
             ? 'outline-2 -outline-offset-2 outline-utility-blue-500 outline-dashed'
             : isSelected
-              ? 'bg-tertiary ring-2 ring-fg-quaternary ring-inset'
+              ? 'focus-gap bg-tertiary ring-2 ring-fg-quaternary ring-inset focus-visible:ring-[4.5px]'
               : 'hover:bg-primary_hover',
         className
       )}

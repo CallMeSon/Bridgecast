@@ -89,7 +89,7 @@ export function DeckRow({
         }
       }}
       className={cx(
-        'group/row relative flex cursor-pointer items-center gap-3 py-1.5 transition-colors outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+        'group/row relative flex cursor-pointer items-center gap-3 py-1.5 transition-colors select-none',
         isCompact ? 'min-h-10 pr-2 pl-3' : 'min-h-12 pr-3 pl-4',
         isLive ? 'bg-brand-solid/10' : isSelected ? 'bg-tertiary' : 'hover:bg-primary_hover',
         className
@@ -99,7 +99,7 @@ export function DeckRow({
         <span
           aria-hidden="true"
           className={cx(
-            'pointer-events-none absolute inset-y-0 left-0 w-0.75',
+            'pointer-events-none absolute inset-y-0 left-0 w-0.75 group-focus-visible/row:left-[2.5px]',
             isLive ? 'bg-brand-solid' : 'bg-fg-quaternary'
           )}
         />

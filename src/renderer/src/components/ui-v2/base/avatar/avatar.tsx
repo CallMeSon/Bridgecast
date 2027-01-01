@@ -75,14 +75,6 @@ export interface AvatarProps {
    * A placeholder to display if no image is available.
    */
   placeholder?: ReactNode
-
-  /**
-   * Whether the avatar should show a focus ring when the parent group is in focus.
-   * For example, when the avatar is wrapped inside a link.
-   *
-   * @default false
-   */
-  focusable?: boolean
 }
 
 const styles = {
@@ -126,7 +118,6 @@ export const Avatar = ({
   status,
   verified,
   count,
-  focusable = false,
   rounded = true,
   className,
   contentClassName
@@ -189,9 +180,6 @@ export const Avatar = ({
       className={cx(
         'relative inline-flex shrink-0 rounded-[7px]',
         rounded && 'rounded-full',
-        // Focus styles
-        focusable &&
-          'outline-transparent group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus-ring',
         border && 'ring-1 ring-secondary_alt',
         border && styles[size].rootWithBorder,
         styles[size].root,

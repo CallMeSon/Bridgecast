@@ -61,8 +61,14 @@
     the right column after "PowerPoint files" (hidden in the Electron app and on Linux), with an
     account dropdown for the account in use, "Log in…", a menu with Rename, Log out and Remove for
     the selected account, and "Add account" (up to 10 accounts). [none]
+  - AC-039.24 Given any control of the app reached with the keyboard, then a 1.5 px line in the
+    focus ring colour lies on its own edge in place of its border, nothing moves, and it has at
+    least 3:1 against what is beside it; destructive controls use the error ring, filled controls
+    keep a 1 px gap inside it, link buttons and slider thumbs carry it outside. After a mouse press
+    it stays off buttons; text fields show it always. [auto: focus › "every kind of control shows the focus line on its own edge"]
 - Code: src/renderer/src/components/SettingsDialog.tsx, src/renderer/src/components/AppearanceSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, src/renderer/src/appearance.ts, src/renderer/src/theme.ts, src/main/settings.ts, src/shared/settings.ts
 - Tests:
+  - e2e/focus.mjs
   - src/main/settings.test.ts
   - src/renderer/src/appearance.test.ts
   - e2e/smoke.mjs › "theme persists after reload"

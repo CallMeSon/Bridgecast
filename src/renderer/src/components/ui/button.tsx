@@ -7,8 +7,7 @@ const buttonVariants = cva(
   [
     'group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding',
     'text-sm font-medium whitespace-nowrap transition-colors duration-120 motion-reduce:transition-none [:root[data-reduce-motion]_&]:transition-none',
-    'outline-none select-none cursor-pointer',
-    'in-[:root:not([data-input=mouse])]:focus-visible:border-ring in-[:root:not([data-input=mouse])]:focus-visible:ring-3 in-[:root:not([data-input=mouse])]:focus-visible:ring-ring/50',
+    'select-none cursor-pointer',
     'disabled:cursor-not-allowed disabled:border-[var(--line)] disabled:bg-transparent disabled:text-[var(--text-3)]',
     'aria-disabled:cursor-not-allowed aria-disabled:border-[var(--line)] aria-disabled:bg-transparent aria-disabled:text-[var(--text-3)]',
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_kbd]:ml-1"

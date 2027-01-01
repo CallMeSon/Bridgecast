@@ -261,9 +261,13 @@
   box-shadow: inset 0 -2px 0 var(--accent);
   font-weight: 600;
 }
+/* dockview lays its own grey line over a focused tab: it becomes the focus line. */
 .dockview-theme-bridgecast .dv-tab:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -3px;
+  outline: none;
+}
+.dockview-theme-bridgecast .dv-tab:focus-visible::after {
+  outline: 1.5px solid var(--color-focus-ring) !important;
+  outline-offset: -1.5px;
 }
 
 /* Panel roots fill their panel. Styles hang off these roots, so they also match in another
@@ -316,10 +320,6 @@
 .dockview-theme-bridgecast .dock-act:hover {
   background: var(--raised-hi);
   color: var(--text);
-}
-.dockview-theme-bridgecast .dock-act:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
 }
 
 /* In a pop-out the overlay container comes before the grid in the DOM, and the grid's positioned

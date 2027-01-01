@@ -44,7 +44,14 @@ jobs:
           PPT_ENGINE_FAKE: '1'
           PPT_OMT_FAKE: '1'
           PPT_NDI_FAKE: '1'
+          FOCUS_SHOTS: ${{ github.workspace }}\focus-shots
         run: npm run test:e2e:ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focus-shots
+          path: focus-shots
+          if-no-files-found: ignore
       - name: E2E web page snapshot
         timeout-minutes: 5
         env:
