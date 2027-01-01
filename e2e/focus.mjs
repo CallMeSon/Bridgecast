@@ -81,17 +81,21 @@ const contrast = (a, b) => {
 const lines = (scope) =>
   scope.evaluate((root) => {
     const probe = root.appendChild(document.createElement('i'))
-    const rings = ['--color-focus-ring', '--color-focus-ring-error'].map((name) => {
+    // An invalid field keeps its error colour.
+    const names = ['--color-focus-ring', '--color-focus-ring-error', '--color-border-error']
+    const rings = names.map((name) => {
       probe.style.color = `var(${name})`
       return getComputedStyle(probe).color
     })
     probe.remove()
     const found = []
     for (const el of [root, ...root.querySelectorAll('*')])
+      // react-aria's hidden native input is clipped away, outline and all.
       for (const pseudo of [null, '::after']) {
         const s = getComputedStyle(el, pseudo)
         if (s.outlineStyle === 'none' || !rings.includes(s.outlineColor)) continue
         if (pseudo && s.content === 'none') continue
+        if (el.closest('[style*="clip-path"]')) continue
         const r = el.getBoundingClientRect()
         found.push({
           x: r.x,
@@ -144,6 +148,7 @@ async function measure(page, name, { scope, outside, tint }, theme, accent) {
   const edge = l.x - l.offset - l.width
   const clip = { x: Math.max(0, Math.floor(edge) - 6), y: l.y + l.h / 2 - 1, width: 18, height: 2 }
   const png = decodePng(await page.screenshot({ clip }))
+  const had = failures.length
   const row = Array.from({ length: png.width }, (_, x) =>
     Array.from(png.data.subarray((png.width * 2 + x) * 4, (png.width * 2 + x) * 4 + 3))
   )
@@ -162,6 +167,10 @@ async function measure(page, name, { scope, outside, tint }, theme, accent) {
   ]) {
     const ratio = contrast(line, px)
     if (ratio < min) failures.push(`${where}: ${ratio.toFixed(2)}:1 ${side} (${px} by ${line})`)
+  }
+  if (failures.length > had && accent === 'orange') {
+    const hex = row.map((px) => px.map((v) => v.toString(16).padStart(2, '0')).join(''))
+    failures.push(`${where}: x ${l.x}, width ${l.w}, clip ${clip.x}, row ${hex.join(' ')}`)
   }
 }
 
@@ -283,8 +292,9 @@ try {
   ])
     await verify(page, name, target, { scope: field(target) })
   await verify(page, 'select', role('select', 'button', /Output display/))
-  await verify(page, 'tab', role('tabs', 'tab', /^Recent/))
-  const thumb = role('slider', 'slider', 'Default volume')
+  // The selected tab's own fill is pale brand, as with the switch's track.
+  await verify(page, 'tab', role('tabs', 'tab', /^Recent/), { tint: true })
+  const thumb = section('slider').getByRole('slider').first()
   await verify(page, 'slider thumb', thumb, {
     scope: thumb.locator('xpath=ancestor::*[@role="group"][1]'),
     outside: true
