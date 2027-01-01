@@ -1249,6 +1249,27 @@ fn set_volume_scales_mutes_and_restores_smoothly() {
     let _ = std::fs::remove_file(&tone_file);
 }
 
+/// The app takes a missing `ping` answer for a dead player and ends it, with the deck on air.
+#[test]
+fn a_deck_that_opens_for_long_leaves_ping_and_the_deck_on_air_alone() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let mut host = HostProc::spawn(&[("PPT_PLAYER_HOST_TEST_SLOW_OPEN_DECK", "next-deck")]);
+    let t = Duration::from_secs(10);
+    let args = |deck: &str| json!({"deckId": deck, "file": fixture("sample-12.pptx").to_string_lossy(), "width": 320, "height": 180});
+
+    assert_eq!(host.request("open", args("on-air"), t)["ok"], json!(true));
+    let mut slow = args("next-deck");
+    slow["cmd"] = json!("open");
+    host.send_raw(slow);
+    // Longer than a deck on air may hang (5 s), shorter than this open takes (8 s).
+    thread::sleep(Duration::from_secs(6));
+
+    assert_eq!(host.request("ping", json!({}), Duration::from_secs(1))["ok"], json!(true));
+    assert_eq!(host.request("next", json!({"deckId": "on-air"}), t)["ok"], json!(true));
+    host.next_event(t, |e| e["event"] == "position" && e["deckId"] == "next-deck")
+        .expect("the slow deck opens in the end");
+}
+
 #[test]
 fn panic_in_one_deck_leaves_other_deck_playing_and_keeps_last_picture() {
     let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());

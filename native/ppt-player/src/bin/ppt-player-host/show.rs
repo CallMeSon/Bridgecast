@@ -315,6 +315,9 @@ fn open_deck(
     tx: &Sender<DeckCmd>,
     writer: &Writer,
 ) -> Result<OpenedDeck, (&'static str, String)> {
+    if std::env::var("PPT_PLAYER_HOST_TEST_SLOW_OPEN_DECK").is_ok_and(|v| v == params.deck_id) {
+        std::thread::sleep(Duration::from_secs(8));
+    }
     let path = Path::new(&params.file);
     let mut player = Player::open(path).map_err(|e| match e {
         PlayerError::Io(io_err) if io_err.kind() == ErrorKind::NotFound => (
