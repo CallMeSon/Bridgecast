@@ -121,8 +121,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
         className={cx(HEADER_ICON, 'size-9 p-0 hover:bg-secondary_hover')}
         data-testid="view-chip"
         aria-label="Layout"
-        // React Aria drops `aria-description` from a button's props, so it is set on the element.
-        ref={(el) => el?.setAttribute('aria-description', `View: ${p.sourceName}`)}
+        aria-description={`View: ${p.sourceName}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         tooltip="Layout"

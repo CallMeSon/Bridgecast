@@ -44,7 +44,6 @@ const FAMILIES = [
   'patterns',
   'icons',
   'zoom-toolbar',
-  'dock-tab-bar',
   'decks',
   'kv-block',
   'header-chips'
@@ -56,7 +55,7 @@ const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
 // whole-section image clipped at a small viewport height cannot hide DialogFooter or the
 // autosave states.
 const PATTERN_SUB_SECTIONS = ['panel-section', 'settings-row', 'toolbar-row', 'dialog-footer']
-const COMPOSITE_FAMILIES = ['dock-tab-bar', 'decks', 'header-chips']
+const COMPOSITE_FAMILIES = ['header-chips']
 
 fs.mkdirSync(outDir, { recursive: true })
 

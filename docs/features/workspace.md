@@ -144,7 +144,7 @@
     on screen, falling back to the source preset or Default. [auto-blocked: #17]
   - AC-043.14 Given the old three-column storage (panel-layout sizes and panel-tab), then the
     sizes and the active tab carry into Default, which starts unmodified. [auto-blocked: #17]
-  - AC-043.15 Given the View chip, then it is 32×32 and icon only with the name "View", and its
+  - AC-043.15 Given the Layout chip, then it is 36×36 and icon only with the name "Layout", and its
     tooltip reads "View: <layout name>", with "(modified)" when the layout changed.
     [auto-blocked: #17]
   - AC-043.16 Given Reset layout, then a question reads "Reset the layout? Pop-out windows close
@@ -197,6 +197,7 @@
   - src/renderer/src/dock/panel-components.test.ts
   - src/renderer/src/dock/resize.test.ts
   - src/renderer/src/layout.test.ts
+  - src/renderer/src/components/ui-v2/button-with-tooltip.test.tsx
   - e2e/dock.mjs › "moving a sash marks it modified"
   - e2e/dock.mjs › "an emptied side column goes and the Program takes its width"
   - e2e/dock.mjs › "drag allowed: a second cell under Decks"
@@ -206,6 +207,7 @@
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:
+  - 2027-01-01, owner: the code is the source of truth, so AC-043.15 reads 36×36 and "Layout", as shipped; the chip's spoken description reaches the button (#77)
   - 2026-12-30, decided by the UI round coordinator: an allowed place inside another is outlined only
     under the pointer (#240)
   - 2026-12-30, brief of the UI round: a drag lights every allowed place, a chip follows the pointer,

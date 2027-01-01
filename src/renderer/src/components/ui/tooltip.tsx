@@ -40,7 +40,7 @@ function Tip({ content, side = 'top', children }: TipProps): React.JSX.Element {
           <TooltipPrimitive.Popup
             data-slot="tooltip-content"
             className={cn(
-              'pointer-events-none max-w-72 rounded-[var(--r-sm)] bg-foreground px-2 py-1 text-xs leading-snug font-medium text-background shadow-[var(--pop-shadow)]',
+              'pointer-events-none max-w-72 rounded-sm bg-foreground px-2 py-1 text-xs leading-snug font-medium text-background shadow-[var(--pop-shadow)]',
               'flex items-center gap-1.5 data-[starting-style]:opacity-0 transition-opacity duration-100 motion-reduce:transition-none [:root[data-reduce-motion]_&]:transition-none'
             )}
           >

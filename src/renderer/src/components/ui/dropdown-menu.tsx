@@ -110,7 +110,7 @@ function DropdownMenuContent({
 }
 
 const itemClass =
-  'group/item flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] px-2 text-left outline-none data-disabled:cursor-default data-disabled:text-[var(--text-3)] data-highlighted:bg-[var(--raised-hi)] data-disabled:data-highlighted:bg-transparent [&_svg]:pointer-events-none [&_svg]:shrink-0'
+  'group/item flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-sm px-2 text-left outline-none data-disabled:cursor-default data-disabled:text-[var(--text-3)] data-highlighted:bg-[var(--raised-hi)] data-disabled:data-highlighted:bg-transparent [&_svg]:pointer-events-none [&_svg]:shrink-0'
 
 interface ItemExtras {
   /** A 16 px slot before the label (`null` keeps the slot empty so labels line up). */

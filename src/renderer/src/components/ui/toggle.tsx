@@ -11,7 +11,7 @@ import { cn } from '../../lib/cn'
  * that glides between segments, so the segment itself stays clear then.
  */
 export const SEGMENT = cn(
-  'relative inline-flex h-[var(--h-sm)] min-w-0 cursor-pointer items-center justify-center gap-2 rounded-[var(--r-sm)] border border-transparent bg-transparent px-3 py-0 font-medium whitespace-nowrap text-text-tertiary',
+  'relative inline-flex h-[var(--h-sm)] min-w-0 cursor-pointer items-center justify-center gap-2 rounded-sm border border-transparent bg-transparent px-3 py-0 font-medium whitespace-nowrap text-text-tertiary',
   // Hover and press exist only for a segment that is off and usable: they can never pass for on.
   'not-data-checked:not-data-pressed:not-aria-disabled:hover:bg-bg-quaternary/60 not-data-checked:not-data-pressed:not-aria-disabled:hover:text-text-secondary',
   'dark:not-data-checked:not-data-pressed:not-aria-disabled:hover:bg-bg-secondary',

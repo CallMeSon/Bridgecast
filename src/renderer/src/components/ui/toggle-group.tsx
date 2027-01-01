@@ -134,7 +134,7 @@ function SegmentThumb({ x, w }: { x: number; w: number }): React.JSX.Element {
       initial={false}
       animate={off ? undefined : { x, width: w }}
       style={off ? { x, width: w } : undefined}
-      className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-[var(--r-sm)] border border-neutral-400 bg-bg-primary shadow-xs group-has-[[data-checked]:hover]/seg:border-neutral-500 dark:border-neutral-600 dark:bg-bg-quaternary dark:group-has-[[data-checked]:hover]/seg:border-neutral-500"
+      className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-sm border border-neutral-400 bg-bg-primary shadow-xs group-has-[[data-checked]:hover]/seg:border-neutral-500 dark:border-neutral-600 dark:bg-bg-quaternary dark:group-has-[[data-checked]:hover]/seg:border-neutral-500"
     />
   )
 }

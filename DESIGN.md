@@ -26,7 +26,7 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 | `text-primary` | neutral-900 | neutral-50 |
 | `text-secondary` | neutral-700 | neutral-300 |
 | `text-tertiary` | neutral-600 | neutral-400 |
-| `text-quaternary`, `text-placeholder` | neutral-500 | neutral-400, neutral-500 |
+| `text-quaternary`, `text-placeholder` | neutral-500 | neutral-400 |
 | `text-brand-secondary` | brand-700 | neutral-300 |
 | `text-error-primary` | red-600 | red-400 |
 | `fg-primary` / `fg-secondary` / `fg-tertiary` / `fg-quaternary` | neutral-900 / 700 / 600 / 400 | white / neutral-300 / 400 / 600 |
@@ -41,7 +41,8 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 
 25 `#fefaf5`, 50 `#fef6ee`, 100 `#fdead7`, 200 `#f9dbaf`, 300 `#f7b27a`, 400 `#f38744`, 500 `#ef6820`, 600 `#e04f16`, 700 `#b93815`, 800 `#932f19`, 900 `#772917`, 950 `#511c10`.
 
-- Primary button, selected states, LIVE badge, active tab underline: `bg-brand-solid`. Default orange and `sand` remap `bg-brand-solid` to `brand-700` (hover `brand-800`) in both light and dark themes because white text on orange `brand-600` (`#e04f16`, 3.96:1) and sand `brand-600` (`#d97706`, 3.19:1) falls below the 4.5:1 AA text contrast requirement (`brand-700` gives 5.77:1 orange / 5.02:1 sand). The `violet`, `blue`, and `rose` presets use `brand-600` (hover `brand-700`) in both themes, all >= 4.5:1 against white.
+- One rule for orange (owner, GitHub issue 254): a filled control that is on (switch, radio, checkbox, primary button) uses `bg-brand-solid`, as Untitled UI draws it. Lines, icons, text and markers of an active or selected thing use the accent.
+- Default orange and `sand` remap `bg-brand-solid` to `brand-700` (hover `brand-800`) in both light and dark themes because white text on orange `brand-600` (`#e04f16`, 3.96:1) and sand `brand-600` (`#d97706`, 3.19:1) falls below the 4.5:1 AA text contrast requirement (`brand-700` gives 5.77:1 orange / 5.02:1 sand). The `violet`, `blue`, and `rose` presets use `brand-600` (hover `brand-700`) in both themes, all >= 4.5:1 against white.
 - Accent presets (Settings > Appearance) recolour this brand scale: default orange `#e04f16`, then `#7c3aed`, `#2563eb`, `#e11d48`, `#f59e0b`, and Custom (picker with hue bar and hex field, live preview; hover and tint shades are derived from the picked colour, rule to be fixed in the build phase).
 - The logo dot is always `#f26f1c` (`SIGNAL`) and never follows the accent.
 - Off air, destructive confirms and errors use the error scale: `bg-error-solid` red-600, hover red-700. Never the accent.
@@ -57,10 +58,10 @@ One rule (`:focus-visible` in `tokens.css`): 1.5 px solid `--color-focus-ring` o
 
 ## Type
 
-- Font: Inter 400 / 500 / 600 / 700, fallback `-apple-system, "Segoe UI", Roboto, Arial, sans-serif`. No monospace anywhere (guard test).
-- Body is 16/24. Numbers that change use `font-variant-numeric: tabular-nums` (set on the root).
+- Font: Geist (bundled, weights 400 / 500 / 600 / 700), fallback `"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif`, set once as `--font-sans` in `styles/untitled-theme.css`. No monospace anywhere (guard test); keys (`Kbd`) use the same font with `tabular-nums`.
+- Body is 14/21. Numbers that change use `font-variant-numeric: tabular-nums` (set on the root).
 - Scale (size/line): display lg 48/60, md 36/44 (-0.72 px tracking), sm 30/38, xs 24/32; text xl 20/30, lg 18/28, md 16/24, sm 14/20, xs 12/18.
-- In the console: panel titles and controls are text sm (14/20) 500/600; tab labels, badges sm, meta lines, hints and footers are text xs (12/18). Event name in the header: text md semibold. Dialog title: text lg semibold. Never under 12 px.
+- In the console: panel titles and controls are text sm (14/20) 500/600; badges sm, meta lines, hints and footers are text xs (12/18). Dock tab labels: text sm. Event name in the header: text md semibold. Dialog title: text md semibold. Never under 12 px.
 
 ## Spacing
 
@@ -68,7 +69,7 @@ Base unit 4 px. Steps in use: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64. Con
 
 ## Radius
 
-6 (`radius-md`: tabs, zoom toolbar, small badges), 8 (`radius-lg`: buttons, inputs, slides), 12 (`radius-xl`: dock groups, cards, popovers), 16 (`radius-2xl`: dialogs), 9999 (badges, toggles, swatches). Dock tabs 4 px top corners.
+4 (`radius-sm`: keys, dock header buttons, segmented thumb), 6 (`radius-md`: small badges), 8 (`radius-lg`: buttons, inputs, slides, zoom controls), 12 (`radius-xl`: dock groups, cards, popovers), 16 (`radius-2xl`: dialogs), 9999 (badges, toggles, swatches). Dock tabs are square.
 
 ## Shadows (Untitled)
 
@@ -106,7 +107,7 @@ There is no solid LIVE pill in the console or the Components page; LIVE is the b
 ## Consistency
 
 - One component, one look. Reuse it as it is; do not restyle it for one feature or one mode.
-- Selected and active states always use the accent colour. One exception: in the Decks panel the
+- A selected or active thing is marked in the accent; a filled control that is on is `bg-brand-solid` (the rule for orange under Colour). One exception: in the Decks panel the
   accent marks the deck on air; the previewed deck row or card is neutral (`bg-tertiary`, neutral
   bar or ring) with the PREVIEW chip.
 - Second exception (owner, 2026-12-23): the segmented switch (`Segmented`: Live / Preview,
@@ -119,7 +120,7 @@ There is no solid LIVE pill in the console or the Components page; LIVE is the b
 - Persistent alerts reuse the one shared alert, `ui-v2/patterns/alert.tsx`. Do not add another.
 - Picture outlines have one meaning each. Solid accent: the audience sees this now. Dashed blue
   (`utility-blue-500`, as Next): not on air, including the previewed slide. A previewed slide that
-  is also on air takes the solid accent. Buttons, switches and tabs keep the accent (the segmented switch above excepted).
+  is also on air takes the solid accent. Buttons, switches and tabs follow the rule for orange (the segmented switch above excepted).
 
 ## Density
 
@@ -139,21 +140,19 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 - One group = tab bar + content, wrapped by one continuous 1 px outline (drawn as an overlay on top, so it covers the tab bar strip too).
 - Tab bar: 36 px (32 compact), strip one step darker than the body (`--bc-strip`), 1 px `border-secondary` line along its bottom.
-- Tabs: text xs, 500, 10 px left padding, inactive `text-tertiary`. Active tab = body colour, 600, `text-primary`, 2 px brand underline (`bg-brand-solid`), 4 px top corners, side lines `border-secondary`, sits 1 px over the bar line. Hover on an inactive tab: 60% body colour wash, `text-secondary`.
-- Close (X, 12 px) shows on the active and hovered tab.
-- `+` (Plus icon button, xs, 28 px square) after the last tab opens "Add a panel to this group": section header, one row per panel with a check on open ones.
-- Group options (DotsThree, xs, 28 px square) at the far right: pop out, close group. Dropped in a narrow group.
-- Drag over a group: 3 px brand drop marker between tabs, bar tinted 12% brand with a 2 px brand outline.
+- Tabs: text sm (14 px), 500, 8 px side padding, inactive `text-tertiary`, dividers `border-secondary`. Active tab = body colour, 600, `text-primary`, 2 px accent line along its bottom. Hover on an inactive tab: `text-secondary`. No close button on a tab.
+- Header buttons at the far right act on the chosen tab: Pop out (Dock back in a pop-out) and Close, 32 px square, 16 px icon, radius 4. The Program group has none. Panels are added from the Layout chip.
+- While a panel is dragged, every place that takes the drop is outlined (1 px `border-primary`, radius 8); the one under the pointer is tinted 12% `bg-brand-solid` with a 2 px `border-brand` line.
 
 ## Layout zones
 
-- Header (52 px): lockup (mark + wordmark), separator, Home icon button (pressed when Home is the current view), event tabs (Untitled underline tabs, up to 8: no surface, the header's bottom line is their line, orange under the selected one; in the place of the × the on-air tab has one mark, a dot or the state icon, and cannot be closed; names up to 160 px, and when they do not fit the output chips lose their word, then Canvas its number, before the row scrolls with its overflow menu; below 1024 px a native select with the on-air event beside it, and the lockup shows the mark without the wordmark), New button. The update chip is icon-only below 1440 px. Right: quiet chips with icon + label + state word in standard density (an on chip shows only its green dot; the word stays in the accessible name); icon-only with tooltip in compact. Clicker and View stay icon-only. Off air is destructive primary and disabled when nothing is on air; Settings is an icon button. Home uses the same header, including the View chip.
+- Header (52 px): lockup (mark + wordmark), separator, Home icon button (pressed when Home is the current view), event tabs (Untitled underline tabs, up to 8: no surface, the header's bottom line is their line, orange under the selected one; in the place of the × the on-air tab has one mark, a dot or the state icon, and cannot be closed; names up to 160 px, and when they do not fit the output chips lose their word, then Canvas its number, before the row scrolls with its overflow menu; below 1024 px a native select with the on-air event beside it, and the lockup shows the mark without the wordmark), New button. The update chip is icon-only below 1440 px. Right: quiet chips with icon + label + state word in standard density (an on chip shows only its green dot; the word stays in the accessible name); icon-only with tooltip in compact. Clicker and Layout stay icon-only. Off air is destructive primary and disabled when nothing is on air; Settings is an icon button. Home uses the same header, including the Layout chip.
 - Dockview stays the engine. Program centre (locked). Left and right columns hold at most two groups each (top, bottom), tabs allowed inside a group. One bottom group (the timeline: Slide strip).
 - Timeline position A (under Program, default) or B (full width), chosen in the Layout dialog or by dragging. The Slide strip runs vertical when its panel is taller than wide.
 - Refused drops: window top edge, a fourth column, a third group in a column, a second bottom group, above Program; in full-width mode the window left and right edges.
 - Default layout: A, Decks left; Info over Deck settings, Notes, Audio (tabs) on the right. Presets: Default, Audio (mixer on the right). Drawn widths at 1440: left 288, right 280.
-- Layout dialog (from the View chip): layout Select, Save as, Manage, live preview, Timeline radio, panel checkboxes, Reset, Cancel / Done; changes apply live, Cancel restores.
-- Program: title row, monitor (the framed screen is the monitor: its live / frozen / black / KV outline sits flush on the picture edge, canvas ratio, no black strip above, below or at the sides; a slide that does not match the canvas keeps its bars inside the screen, because that is the output), meta line, transport in one row (Next is the icon-only primary; sound group collapses into a popover when it does not fit on that row), zoom overlay toolbar bottom-right of the monitor (8 px inset, `rgb(0 0 0/.55)`, white icons, 6 px radius, 65% opacity at rest, full on hover; mini-map top-left when zoomed). Meta line and transport sit at the bottom of the panel; the monitor is centred in the spare height above them, never in a black box, and a short window shrinks the monitor (width follows height) before it hides the transport.
+- Layout dialog (from the Layout chip): layout Select, Save as, Manage, live preview, Timeline radio, panel checkboxes, Reset, Cancel / Done; changes apply live, Cancel restores.
+- Program: title row, monitor (the framed screen is the monitor: its live / frozen / black / KV outline sits flush on the picture edge, canvas ratio, no black strip above, below or at the sides; a slide that does not match the canvas keeps its bars inside the screen, because that is the output), meta line, transport in one row (Next is the icon-only primary; sound group collapses into a popover when it does not fit on that row), zoom controls at the right end of the meta line, never over the picture (joined secondary xs buttons in the button-group look: Zoom out, level, Zoom in, Reset, and pan arrows while zoomed; mini-map top-left of the monitor when zoomed). Meta line and transport sit at the bottom of the panel; the monitor is centred in the spare height above them, never in a black box, and a short window shrinks the monitor (width follows height) before it hides the transport.
 - Decks panel: list view A (compact rows, 64x36 thumbnail, default) or grid view C (user option, view switch in the toolbar); Key visual (KV) block with a "..." trigger menu (Replace image, Show on air with `K`, Remove image in red); toolbar buttons are small. Live row = accent wash plus 3 px accent bar at the left (grid card: 2 px accent ring). Grid cards are at least 240 px wide; in a dock under 260 px they drop the preview.
 - Canvas popover: Use default, Full HD 1920x1080, 2K QHD 2560x1440, 4K UHD 3840x2160, HD 1280x720, Match HDMI display, Custom; per-event override toggle.
 - Notes tab: eyebrow "Slide N", empty state "No notes for this slide" / "Speaker notes from the deck show here."; follows the preview slide while frozen.
@@ -181,7 +180,7 @@ Labels, one style per role:
 
 ## Icons
 
-`@untitledui/icons` free set only (line, 24 px grid, stroke 2) across all UI v2 code, imported through `src/renderer/src/components/icons/`; no second icon pack. Sizes by role (`ICON_SIZE`): 20 px in standard buttons, 16 px in xs buttons, tabs, menu rows and dense rows, 12 px in sm badges and tab close, 14 px in md badges, 24 px in the icon gallery. Live state uses a filled shape or badge, never an icon weight change. When the free Untitled set has no suitable match, add a custom SVG in Untitled style (`viewBox 0 0 24 24`, `fill none`, `stroke currentColor`, `strokeWidth 2`, round caps and joins; API: `size` default 24, `color`, `className`, `aria-hidden`) in `src/renderer/src/components/icons/custom/`, one file per icon, re-exported from `components/icons/`, shown in the icon gallery next to its nearest Untitled neighbour at 16 / 20 / 24 px light and dark, and approved by the owner. Phosphor (`@phosphor-icons/react`) and `lucide-react` are banned in UI v2 code (guard test); legacy files outside UI v2 keep Phosphor until Phase 6 cleanup. Icon-only controls carry an `aria-label` and a tooltip.
+`@untitledui/icons` free set only (line, 24 px grid, stroke 2) across all UI v2 code, imported through `src/renderer/src/components/icons/`; no second icon pack. Sizes by role (`ICON_SIZE`): 20 px in standard buttons, 16 px in xs buttons, dock header buttons, menu rows and dense rows, 12 px in sm badges, 14 px in md badges, 24 px in the icon gallery. Live state uses a filled shape or badge, never an icon weight change. When the free Untitled set has no suitable match, add a custom SVG in Untitled style (`viewBox 0 0 24 24`, `fill none`, `stroke currentColor`, `strokeWidth 2`, round caps and joins; API: `size` default 24, `color`, `className`, `aria-hidden`) in `src/renderer/src/components/icons/custom/`, one file per icon, re-exported from `components/icons/`, shown in the icon gallery next to its nearest Untitled neighbour at 16 / 20 / 24 px light and dark, and approved by the owner. Phosphor (`@phosphor-icons/react`) and `lucide-react` are banned in UI v2 code (guard test); legacy files outside UI v2 keep Phosphor until Phase 6 cleanup. Icon-only controls carry an `aria-label` and a tooltip.
 
 ## Motion
 
@@ -200,7 +199,7 @@ Labels, one style per role:
 - **No cards inside panels** — panels are flat; lists and strips fill the panel edge to edge and content keeps the panel inset.
 - **No extra explanatory text** — keep labels terse; do not add filler subtitles, helper paragraphs, or redundant descriptions.
 - **No icons on every label** — use icons where they carry quick recognition or action affordance, not as decoration beside every heading or form label.
-- **No radius above the token** — stay within the defined radius scale (`radius-md` 6, `radius-lg` 8, `radius-xl` 12, `radius-2xl` 16, pill 9999).
+- **No radius above the token** — stay within the defined radius scale (`radius-sm` 4, `radius-md` 6, `radius-lg` 8, `radius-xl` 12, `radius-2xl` 16, pill 9999).
 
 ## Approved exceptions to verbatim CLI files
 
@@ -231,7 +230,7 @@ Each row: Untitled source, canvas page, board file. Pages: 1 Wireframes, 2 Found
 | Featured icon | 3 Components | same |
 | Empty state, card | 3 Components | same |
 | Program zoom toolbar | 3 Components | same; in context `Program-Zoom.dc.html` |
-| Dock tab bar | 3 Components | same; states `Dock-Tabs.dc.html` |
+| Dock tab bar (dockview, styled in `styles/dock.css`) | 3 Components | same; states `Dock-Tabs.dc.html` |
 | Console live (light, dark, Square, Square dark) | Console | `Console-Live`, `Console-Live-Dark`, `Console-Live-Square`, `Console-Live-Square-Dark` |
 | Console states: empty, frozen + Audio tab, Notes tab, Decks grid | Console | `Console-Empty`, `Console-Frozen-Audio`, `Console-Notes`, `Console-Live-DecksGrid` |
 | Console layouts: B (full-width timeline), side strip | Console | `Console-B-VerticalStrip`, `Console-SideStrip` |

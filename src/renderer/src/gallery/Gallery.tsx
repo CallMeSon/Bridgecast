@@ -23,7 +23,6 @@ import { ProgressBarSection } from './ProgressBarSection'
 import { TabsSection } from './TabsSection'
 import { TooltipSection } from './TooltipSection'
 import { ZoomToolbarSection } from './ZoomToolbarSection'
-import { DockTabBarSection } from './DockTabBarSection'
 import { DecksSection } from './DecksSection'
 import { KvBlockSection } from './KvBlockSection'
 import { HeaderChipsSection } from './HeaderChipsSection'
@@ -89,8 +88,7 @@ function ThemeColumn({
       <PatternsSection />
       <IconsSection />
       <ZoomToolbarSection />
-      <DockTabBarSection density={density} panelStyle={panelStyle} />
-      <DecksSection density={density} panelStyle={panelStyle} />
+      <DecksSection />
       <KvBlockSection />
       <SlideStripSection />
       <HeaderChipsSection density={density} />
