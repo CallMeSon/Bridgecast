@@ -371,14 +371,11 @@ export function SettingsPage(p: Props): React.JSX.Element {
               ))}
             </div>
           )}
+          {/* No EmptyState.Header or Content: they are `header` and `main`, which app.css styles. */}
           {searching && found.length === 0 && (
-            <EmptyState size="sm">
-              <EmptyState.Header pattern="none">
-                <EmptyState.FeaturedIcon color="gray" theme="modern" icon={SearchLg} />
-              </EmptyState.Header>
-              <EmptyState.Content>
-                <EmptyState.Title className="text-lg">No settings match</EmptyState.Title>
-              </EmptyState.Content>
+            <EmptyState size="sm" className="pt-24">
+              <EmptyState.FeaturedIcon color="gray" theme="modern" icon={SearchLg} />
+              <EmptyState.Title className="mt-4 mb-6 text-lg">No settings match</EmptyState.Title>
               <EmptyState.Footer>
                 <Button size="sm" color="secondary" onPress={() => setQuery('')}>
                   Clear search
