@@ -1,14 +1,5 @@
-export { DeckCard, type DeckCardProps } from './deck-card'
-export { DeckRow, type DeckMenuItem, type DeckRowProps, type DeckStatusEntry } from './deck-row'
 export { DeckThumbnail, type DeckKind, type DeckThumbnailProps } from './deck-thumbnail'
 export { DeckViewSwitch, type DeckView, type DeckViewSwitchProps } from './deck-view-switch'
-export {
-  DockTabBar,
-  type DockAddPanelItem,
-  type DockGroupMenuItem,
-  type DockTabBarProps,
-  type DockTabItem
-} from './dock-tab-bar'
 export {
   CanvasStatusChip,
   ClickerStatusChip,

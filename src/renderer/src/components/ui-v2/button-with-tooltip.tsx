@@ -11,6 +11,7 @@ export interface ButtonWithTooltipProps extends ButtonProps {
   tooltipDescription?: ReactNode
   tooltipPlacement?: TooltipProps['placement']
   tooltipArrow?: boolean
+  'aria-description'?: string
 }
 
 export function ButtonWithTooltip({
@@ -18,10 +19,15 @@ export function ButtonWithTooltip({
   tooltipDescription,
   tooltipPlacement = 'top',
   tooltipArrow = true,
+  'aria-description': description,
   ...buttonProps
 }: ButtonWithTooltipProps): ReactElement {
   const container = usePortalContainer()
-  const button = <Button {...buttonProps} />
+  // React Aria passes on only some aria names of a button, so the description is set on the element.
+  const render: ButtonProps['render'] = description
+    ? (props) => <button {...props} aria-description={description} />
+    : buttonProps.render
+  const button = <Button {...buttonProps} render={render} />
   if (!tooltip) return button
 
   // React Aria places an overlay with the main window's size, so in a pop-out its tooltip lands off

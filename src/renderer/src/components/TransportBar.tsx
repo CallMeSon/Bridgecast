@@ -51,7 +51,7 @@ function KeyHint({ children }: { children: string }): React.JSX.Element {
   return (
     <kbd
       aria-hidden="true"
-      className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-xs px-1 text-xs leading-none font-medium text-quaternary ring-1 ring-border-secondary ring-inset"
+      className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-xs px-1 font-sans text-xs leading-none font-medium text-quaternary tabular-nums ring-1 ring-border-secondary ring-inset"
     >
       {children}
     </kbd>

@@ -47,7 +47,7 @@ export function UpNextSection(): ReactElement {
               caption={
                 <>
                   {' '}
-                  <Kbd>Space</Kbd> or <kbd>→</kbd> takes slide 3 to air.
+                  <Kbd>Space</Kbd> or <Kbd>→</Kbd> takes slide 3 to air.
                 </>
               }
               navigation={<DeckNavigation />}

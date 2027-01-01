@@ -8,7 +8,7 @@ export const SWITCH_TRACK = cn(
   'motion-reduce:transition-none [:root[data-reduce-motion]_&]:transition-none',
   'after:absolute after:-inset-x-3 after:-inset-y-2',
   'data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px]',
-  'data-checked:border-[var(--accent-edge)] data-checked:bg-primary data-unchecked:border-input data-unchecked:bg-accent',
+  'data-checked:bg-brand-solid data-unchecked:border-input data-unchecked:bg-accent',
   'data-disabled:cursor-not-allowed data-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
 )
 
@@ -17,7 +17,7 @@ export const SWITCH_THUMB = cn(
   'group-data-[size=default]/switch:size-3.5 group-data-[size=sm]/switch:size-2.5',
   'group-data-[size=default]/switch:data-checked:translate-x-[15px] group-data-[size=default]/switch:data-unchecked:translate-x-[1px]',
   'group-data-[size=sm]/switch:data-checked:translate-x-[11px] group-data-[size=sm]/switch:data-unchecked:translate-x-[1px]',
-  'data-checked:bg-on-accent data-unchecked:bg-text-2'
+  'data-checked:bg-fg-white data-unchecked:bg-text-2'
 )
 
 function Switch({

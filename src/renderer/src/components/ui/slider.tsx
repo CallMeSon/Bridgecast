@@ -46,7 +46,7 @@ const TRACK: Record<Variant, string> = {
 const THUMB: Record<Variant, string> = {
   level: 'size-4 rounded-full border-2 border-[var(--panel)] bg-[var(--accent)]',
   fader: 'size-4 rounded-full border-2 border-[var(--panel)] bg-[var(--accent)]',
-  seek: 'h-[18px] w-2.5 rounded-[var(--r-sm)] border border-[var(--edge)] bg-[var(--text)]'
+  seek: 'h-[18px] w-2.5 rounded-sm border border-[var(--edge)] bg-[var(--text)]'
 }
 
 function Slider({

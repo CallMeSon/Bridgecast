@@ -166,6 +166,7 @@ describe('accent presets', () => {
     const rootVars = cssBlock(css, ':root')
     expect(rootVars['--accent-fill']).toBe('var(--accent)')
     expect(rootVars['--accent-edge']).toBe('var(--accent-fill)')
+    expect(rootVars['--brand-signal']).toBe(SIGNAL_HEX)
 
     for (const theme of THEMES) {
       const themeVars = cssBlock(css, `:root[data-theme='${theme}']`)
@@ -176,6 +177,7 @@ describe('accent presets', () => {
       for (const id of PRESET_IDS) {
         const vars = cssBlock(css, `:root[data-theme='${theme}'][data-accent='${id}']`)
         const expected = ACCENTS[id][theme]
+        expect(vars['--brand-signal']).toBeUndefined()
         expect(vars['--accent']).toBe(expected.accent)
         expect(vars['--accent-fill'] ?? vars['--accent']).toBe(expected.fill)
         expect(vars['--accent-ink']).toBe(expected.ink)
@@ -187,10 +189,6 @@ describe('accent presets', () => {
   it('matches untitled-theme.css brand scales and semantic remaps for all presets', () => {
     const css = readCss('styles/untitled-theme.css')
     const themeVars = cssBlock(css, '@theme static')
-    const darkVars = cssBlock(css, ":root[data-theme='dark']")
-
-    expect(themeVars['--bc-signal']).toBe(SIGNAL_HEX)
-    expect(darkVars['--bc-signal']).toBeUndefined()
 
     // Default @theme holds the orange scale
     for (const step of BRAND_STEPS) {
@@ -212,9 +210,6 @@ describe('accent presets', () => {
     for (const id of ['violet', 'blue', 'rose', 'sand'] as const) {
       const accentVars = cssBlock(css, `:root[data-accent='${id}']`)
       const lightVars = cssBlock(css, `:root[data-theme='light'][data-accent='${id}']`)
-      expect(accentVars['--bc-signal']).toBeUndefined()
-      expect(lightVars['--bc-signal']).toBeUndefined()
-
       for (const step of BRAND_STEPS) {
         expect(accentVars[`--color-brand-${step}`]).toBe(BRAND_SCALES[id][step])
       }

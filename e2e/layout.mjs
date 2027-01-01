@@ -818,6 +818,25 @@ try {
       'zoom level readout uses the UI font, not a monospace one',
       !/mono|consolas|courier/i.test((await zoomState()).font)
     )
+    const fonts = await win.evaluate(async () => {
+      await document.fonts.ready
+      const family = (el) => getComputedStyle(el).fontFamily.replace(/["']/g, '')
+      return {
+        body: family(document.body),
+        keys: [...document.querySelectorAll('kbd')].map(family),
+        geist: [...document.fonts].some(
+          (f) => f.family.replace(/["']/g, '') === 'Geist' && f.status === 'loaded'
+        )
+      }
+    })
+    check(
+      'the computed app font is Geist, and every key uses it',
+      fonts.body === 'Geist, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif' &&
+        fonts.geist &&
+        fonts.keys.length > 0 &&
+        fonts.keys.every((k) => k === fonts.body),
+      JSON.stringify(fonts)
+    )
     const meta = await win.evaluate(() => {
       const m = document.querySelector('.pgm-meta')
       const st = m.querySelector('.pgm-status')
