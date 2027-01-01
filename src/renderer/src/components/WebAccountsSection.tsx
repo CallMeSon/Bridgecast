@@ -42,7 +42,7 @@ export interface WebAccountsSectionProps {
 }
 
 type ConfirmModal =
-  | { kind: 'logout'; account: WebAccount }
+  { kind: 'logout'; account: WebAccount }
   | { kind: 'remove'; account: WebAccount; used: boolean }
 
 /** The first letter of the first and of the last word: "Account 1" gives "A1". */
@@ -160,12 +160,11 @@ export function WebAccountsSection({
     }
   }
 
-  const busyStatus =
-    busy?.startsWith('logout:')
-      ? 'Logging out…'
-      : busy?.startsWith('remove:')
-        ? 'Removing account…'
-        : null
+  const busyStatus = busy?.startsWith('logout:')
+    ? 'Logging out…'
+    : busy?.startsWith('remove:')
+      ? 'Removing account…'
+      : null
 
   const atLimit = accounts.length >= MAX_WEB_ACCOUNTS
   const active = accounts.find((a) => a.id === activeId) ?? accounts[0]

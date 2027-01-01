@@ -390,27 +390,17 @@
     [auto: web-snapshot › "a page full of detail leaves air: the page on air never goes to HOLD"]
     [auto: web-snapshot › "the web helper stays the same one"]
   - AC-034.22 (Windows) Given the Rust app on Windows, then Settings > Website accounts manages 0 to 10 named WebView2 profiles (none after a fresh install; web pages then use the `"default"` folder, which the first account takes over with its logins; an account has a name and is logged in or not); a cookie set in the browser window of account A is present in pages of A and not in pages of B, also after a restart. The untouched "Main account" entry of an older version is dropped, its logins stay.
-    [auto: web-accounts › "the untouched Main account entry is gone and no account exists"]
-    [auto: web-accounts › "a cookie that was in the default folder before is there in the first account"]
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
   - AC-034.23 (Windows) Given "Log in" (no account) or "Add account", then a pop-up with "Sign in with Google" opens the browser window (a normal helper window on the operator display, never on the output display, titled "Log in: <name>", editable full address bar, pop-ups enabled as off air, no altered user agent; one at a time, a second press brings it forward) and waits. The login is finished when the main frame arrives without error at https on `myaccount.google.com`: the account is then saved and in use, the pop-up and the window close by themselves, and the account takes the Google name read within 20 seconds (never the e-mail address; "Account N" when there is none). No script runs on a page before that, no cookie is read, and no address or e-mail address is logged or sent. A browser closed earlier, or one that could not open, is said in the pop-up and adds no account (its folder is deleted at the next start); closing the pop-up closes the browser window. A finished login reloads off-air pages of that account.
-    [auto: web-accounts › "a finished login adds the account in the default folder, puts it in use and names it"]
-    [auto: web-accounts › "a finished login closes the browser window"]
-    [auto: web-accounts › "closing the pop-up closes the browser window"]
-    [auto: web-accounts › "a broken-off login adds no account"]
-    [auto: web-accounts › "the folder of a broken-off login is gone after a restart"]
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
   - AC-034.24 (Windows) Given more than one website account, then Add web page and Edit URL show an "Account" select (pre-selected to the account in use or the deck's account; "No account" for a page whose first account was removed); with one account or none the dialog looks as before, changing the account in use does not alter existing pages, and changing a deck's account in Edit URL reopens the page in the other account (refused while on air with "Take another deck first, then change the account.").
-    [auto: web-accounts › "Add web page pre-selects the account in use"]
-    [auto: web-accounts › "changing the account in use changes nothing for pages that exist"]
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
   - AC-034.25 (Windows) Given the switcher with the account in use (initials, a green dot only while logged in) and its three-dot menu, then choosing an account counts at once; "Open browser" opens the browser window of that account, which closes by itself only when the account was logged out; "Rename" asks for a name of 1 to 40 characters; "Log out" (off when logged out) asks "Log out <name>? Its web pages reload.", clears cookies, storage and cache of that profile even when no page of it is open, keeps the name, reports failures in words, and is refused while a page of that account is on air with "Take another deck first, then log out." (another account on air does not stop it or flicker). At 10 accounts "Add account" is off and says why.
-    [auto: web-accounts › "choosing an account in the switcher puts it in use at once"]
-    [auto: web-accounts › "Open browser of a logged-in account stays open"]
-    [auto: web-accounts › "Open browser of a logged-out account logs it in"]
-    [auto: web-accounts › "log out takes the dot away and keeps the name"]
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
   - AC-034.26 (Windows) Given Remove, then it asks "Remove <name>? Its logins are deleted from this PC." and, when web pages use the account, "Its web pages open with <name of the first account>." or "Its web pages open without an account."; the next account is then in use, the pages use the `"default"` folder, and the profile folder is deleted (at the next start if Windows still holds it, never offering it again; the `"default"` folder stays and only its logins are cleared). It is refused while a page of that account is on air with "Take another deck first, then remove the account.".
-    [auto: web-accounts › "removing the last account leads back to the Log in button"]
-    [auto: web-accounts › "the next account is in use and the default folder stays"]
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
   - AC-034.27 (Windows) Given a web deck whose saved account is not on this PC, then it opens without an account; in the Rust app, Prepare hides "Sign out of all websites" because Settings handles account log out.
-    [auto: web-accounts › "an unknown account opens without an account"]
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
   - AC-034.28 (Windows) Given a page that is still loading, when the operator presses Reload, then the page goes from loading to ready and the load that was broken off shows no error; the same holds before the site has sent its first answer.
     [auto: web-helper › "a page reloaded while it loads ends on ready, without an error"]
     [auto: web-helper › "a page reloaded before its site answered ends on ready, without an error"]
@@ -441,6 +431,12 @@
   - e2e/web-accounts.mjs › "an unknown account opens without an account"
   - e2e/web-accounts.mjs › "the default folder survives an update of the settings"
   - e2e/web-accounts.mjs › "a folder Windows held after Remove is deleted at the next start"
+  - e2e/web-accounts.mjs › "the untouched Main account entry is gone and no account exists"
+  - e2e/web-accounts.mjs › "a finished login adds the account in the default folder, puts it in use and names it"
+  - e2e/web-accounts.mjs › "a cookie that was in the default folder before is there in the first account"
+  - e2e/web-accounts.mjs › "a broken-off login adds no account"
+  - e2e/web-accounts.mjs › "the folder of a broken-off login is gone after a restart"
+  - e2e/web-accounts.mjs › "removing the last account leads back to the Log in button"
 - Manual: docs/test-checklist.md › "Deck web di WebView2 (Windows, helper `web-bridge`)", docs/test-checklist.md › "Akun website (Windows, aplikasi Rust)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
 - Changed:

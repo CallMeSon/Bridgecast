@@ -210,7 +210,10 @@ const server = http.createServer((req, res) => {
     const tag = u.searchParams.get('tag') || 'page'
     const cookie = readCookie(req)
     whoamiHits.push({ tag, cookie, at: Date.now() })
-    page(`${tag}:${cookie || 'guest'}`, `<h1 style="font-size:48px">${tag} = ${cookie || 'guest'}</h1>`)
+    page(
+      `${tag}:${cookie || 'guest'}`,
+      `<h1 style="font-size:48px">${tag} = ${cookie || 'guest'}</h1>`
+    )
   } else {
     page('Sign in', '<p>Sign in</p>')
   }
@@ -226,7 +229,10 @@ const dataDir = path.join(tmp, 'data')
 const settingsFile = path.join(dataDir, 'settings.json')
 const profiles = path.join(dataDir, 'web-profile')
 const profileDirs = () =>
-  fs.readdirSync(profiles, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+  fs
+    .readdirSync(profiles, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
 fs.mkdirSync(path.join(profiles, 'default'), { recursive: true })
 // An install from before: the logins in "default" and the "Main account" entry every install had.
 const defaultMarker = path.join(profiles, 'default', 'owner-existing.marker')
@@ -358,10 +364,7 @@ try {
   await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
   const eventId = await win.evaluate(() => window.api.getSession().then((s) => s.eventId))
   const addDeck = (url, name, profile) =>
-    win.evaluate(
-      ([e, u, n, p]) => window.api.addWebDeck(e, u, n, p),
-      [eventId, url, name, profile]
-    )
+    win.evaluate(([e, u, n, p]) => window.api.addWebDeck(e, u, n, p), [eventId, url, name, profile])
   const hit = (tag, ms = 60_000) => until(() => whoamiHits.find((h) => h.tag === tag), ms)
 
   // A page with no account, and a cookie from before in the "default" folder.
@@ -428,7 +431,10 @@ try {
     )
     await win.mouse.click(300, 500)
     await sleep(300)
-    check((await popup().count()) === 1, 'a click outside does not close the pop-up while a browser is open')
+    check(
+      (await popup().count()) === 1,
+      'a click outside does not close the pop-up while a browser is open'
+    )
     closeHwnd(hwnd)
     await popupSays('The browser was closed before the login was finished.')
     await shot(`account-7-browser-closed-${theme}`)
@@ -475,7 +481,10 @@ try {
       named.webAccount === 'default',
     'a finished login adds the account in the default folder, puts it in use and names it'
   )
-  check(!fs.readFileSync(settingsFile, 'utf8').includes('example.com'), 'no e-mail address is saved')
+  check(
+    !fs.readFileSync(settingsFile, 'utf8').includes('example.com'),
+    'no e-mail address is saved'
+  )
   check((await dot().count()) === 1, 'a logged-in account has the dot')
   check(
     (await hit('first'))?.cookie === 'owner',

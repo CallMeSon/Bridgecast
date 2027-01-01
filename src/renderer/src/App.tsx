@@ -1345,10 +1345,7 @@ function App({
     (cb: (finished: boolean) => void) => api.onWebLoginEnded!(cb),
     [api]
   )
-  const webAccountUsed = useCallback(
-    (accountId: string) => api.webAccountUsed!(accountId),
-    [api]
-  )
+  const webAccountUsed = useCallback((accountId: string) => api.webAccountUsed!(accountId), [api])
   const signOutWebAccount = useCallback(
     async (accountId: string) => {
       await api.signOutWebAccount!(accountId)
