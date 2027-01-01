@@ -16,8 +16,9 @@ namespace PptBridge
 
         public static int Run()
         {
-            Check("an open of 59 s is no hang", PingPolicy.ShouldAnswer(59000, 1, true, true));
-            Check("an open past the app's own limit is one", !PingPolicy.ShouldAnswer(61000, 1, true, true));
+            long open = Bridge.BusySince("open", 0);
+            Check("an open of 59 s is no hang", PingPolicy.ShouldAnswer(59000, open, true, true));
+            Check("an open past the app's own limit is one", !PingPolicy.ShouldAnswer(61000, open, true, true));
             Check("a move stuck for more than a second is one", !PingPolicy.ShouldAnswer(1100, 1, false, true));
 
             PicturesWhileDrawing();

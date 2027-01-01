@@ -70,7 +70,7 @@ bridge launched it and no other presentation is open. The bridge force-exits 8 s
 The reader thread answers `ping` itself, without COM (`PingPolicy.cs`). It does **not** answer when:
 
 - a short command or the position poll has been stuck in COM for more than 1 s;
-- `open`/`edit` has run for more than 60 s, the app's own limit for an open (a slow `Presentations.Open` is fine, a forever one is not);
+- `open` has run for more than 60 s, the app's own limit for it, or `edit` for more than 20 s (a slow `Presentations.Open` is fine, a forever one is not);
 - a PowerPoint window known to the bridge (main window, show windows) is hung:
   `IsHungAppWindow` or `SendMessageTimeout(WM_NULL, SMTO_ABORTIFHUNG, 500 ms)` fails.
 

@@ -77,6 +77,11 @@ namespace PptBridge
         // Busy tracking for ping (written by the main thread, read by the reader thread).
         // One packed value so the reader thread never sees a stale pair: (startMs << 1) | isLong, 0 when idle.
         long busyState;
+        /// <summary>
+        /// With the 20 s of `PingPolicy` the 60 s that the app waits for an open: a shorter limit ends a helper that
+        /// is still opening a large file, and the next try ends the same way.
+        /// </summary>
+        const long OpenExtraMs = 40000;
 
         public int Run()
         {
@@ -153,16 +158,17 @@ namespace PptBridge
 
         // ---- main thread ----
 
-        void Busy(bool isLong)
+        void Busy(string cmd)
         {
-            Interlocked.Exchange(ref busyState, ((Clock.ElapsedMilliseconds + 1) << 1) | (isLong ? 1L : 0L));
+            bool isLong = cmd == "open" || cmd == "edit";
+            Interlocked.Exchange(ref busyState, (BusySince(cmd, Clock.ElapsedMilliseconds) << 1) | (isLong ? 1L : 0L));
         }
+        internal static long BusySince(string cmd, long now) { return now + 1 + (cmd == "open" ? OpenExtraMs : 0); }
         void Idle() { Interlocked.Exchange(ref busyState, 0); }
 
         void Execute(Req r)
         {
-            bool isLong = r.Cmd == "open" || r.Cmd == "edit";
-            Busy(isLong);
+            Busy(r.Cmd);
             try
             {
                 Io.Reply(r.Id, Dispatch(r));
@@ -820,7 +826,7 @@ namespace PptBridge
         void Poll()
         {
             if (sessions.Count == 0) return;
-            Busy(false);
+            Busy("poll");
             try
             {
                 foreach (var s in new List<Session>(sessions.Values))
