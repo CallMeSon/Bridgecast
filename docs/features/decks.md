@@ -326,6 +326,7 @@
   - AC-051.7 (Windows) Given a choice that differs from what runs is saved, a pop-up asks to restart, over Settings: "Later" (focused) and "Restart now". "Later" or Escape closes it, keeps the choice and leaves Settings open. A choice that is what runs asks nothing. [none]
   - AC-051.8 (Windows) Given the pop-up and a show on air, its text names the event and says that restarting stops the output, and "Restart now" is the destructive button; it follows the show going on or off air at once. [none]
   - AC-051.9 (Windows) Given "Restart now", also on air, Bridgecast quits the ordinary way, without the close-on-air question, and opens once with the new choice, not on air. A restart that fails says "Could not restart. Close Bridgecast, then open it again." [none]
+  - AC-051.10 (Windows) Given the player runs and its pictures take long, the sound of a slide goes on without gaps, and Next, Back, a jump, mute and volume act on it at once. [none]
 - Code: src/renderer/src/components/PptPlayerChoice.tsx, src/renderer/src/ppt-restart.ts, src/renderer/src/components/AskDialog.tsx, src/renderer/src/components/DeckSettings.tsx, src/shared/settings.ts, tauri/src-tauri/src/settings.rs, tauri/src-tauri/src/slideshow/output.rs
 - Tests:
   - e2e/settings.mjs › "another choice asks for a restart"

@@ -215,9 +215,16 @@ exit. `open` returns its path as `pictures` and writes the first picture before 
 
 Each open deck serves raw interleaved little-endian float32 PCM at 48 kHz, 2 channels, over a
 Windows named pipe (`\\.\pipe\bridgecast-ppt-audio-<pid>-<n>`) or a Unix domain socket on Linux and
-macOS (`audio: "pipe"`, `audioPipe` in the `open` reply). Samples stay within 100 ms ahead of the
-picture so a press or pause is heard at once, silence is written while nothing plays, and excess
-chunks are dropped when nobody is connected or the reader falls behind so pictures never slow down.
+macOS (`audio: "pipe"`, `audioPipe` in the `open` reply). The thread that writes the pipe also mixes
+the sound, in blocks of 10 ms, each when it is due. So it goes on while the deck's thread draws a
+picture, however long that takes, and a reader that falls behind never slows the pictures.
+
+- **Time:** both threads follow one slide clock. Sound is sent 20 to 30 ms ahead of it. What is more
+  than 100 ms late (the computer stood still, or nobody read) is left out, so sound and picture stay
+  together. Silence is not sent ahead.
+- **A press:** the stdin thread ends the sound that the press ends before it hands the press on,
+  because the deck's thread may still be drawing. A clip that goes on over a click plays through it.
+  A clip that the press starts is heard from its beginning once the first picture is out.
 
 ## In the app
 
@@ -303,8 +310,8 @@ Measured on GitHub's GPU-less `windows-latest` runners (22 presses — 11 `next`
   startup itself ran 2x slower), CPU starvation across `ppt-player-host`, both 1920x1080 SwiftShader
   canvases and CDP PNG encoding can push screencast totals over 200 ms even though `FakeEngine`
   stays ~29 ms.
-- Repairs kept from the breakdown: `ppt-player-host` sends `reply_ok` before `pump_audio`
-  (cutting `replyToPicEvent` lag from `4.35 ms` to `1.14 ms`). The `manager.rs` sync/walk
+- Repairs kept from the breakdown: `ppt-player-host` sends `reply_ok` before it makes sound
+  (cutting `replyToPicEvent` lag from `4.35 ms` to `1.14 ms`; sound has its own thread since #270). The `manager.rs` sync/walk
   experiments were reverted because they saved only 1–2 ms median while duplicating engine-call and
   session rules on the shared PowerPoint path.
 
