@@ -7,7 +7,13 @@ import type { PptSessionSound } from '../../shared/audio-levels'
 import type { UnderOutput } from './placement'
 import { isCropRect } from '../../shared/crop'
 import { BridgeClient, BridgeError, type BridgeEvent } from './bridge-protocol'
-import type { EngineError, EnginePosition, EngineSession, SlideShowEngine } from './engine'
+import type {
+  EngineError,
+  EnginePosition,
+  EngineSession,
+  Reached,
+  SlideShowEngine
+} from './engine'
 
 export const HELPER_START_FAILED =
   'The slide show helper could not start. Reinstall Bridgecast. Showing still slides.'
@@ -335,12 +341,20 @@ export class PowerPointEngine implements SlideShowEngine {
     this.audioPipe = typeof res.audioPipe === 'string' ? res.audioPipe : null
     this.reportAudio()
     if (this.sound) void this.setSound(this.sound).catch(() => {})
-    const call = async (cmd: 'next' | 'prev' | 'goto' | 'close', args: object): Promise<void> => {
+    const call = async (
+      cmd: 'next' | 'prev' | 'goto' | 'close',
+      args: object
+    ): Promise<Record<string, unknown>> => {
       if (cmd === 'close') live.sessions.delete(deckId)
       if (this.live !== live || live.exited) {
         throw new BridgeError('exited', 'The slide show helper stopped.')
       }
-      await live.client.request(cmd, { deckId, ...args }, MOVE_MS)
+      return live.client.request(cmd, { deckId, ...args }, MOVE_MS)
+    }
+    // The Mac helper reports the position only as an event.
+    const step = async (cmd: 'next' | 'prev'): Promise<Reached> => {
+      const { index, step } = await call(cmd, {})
+      return typeof index === 'number' && typeof step === 'number' ? { index, step } : null
     }
     const captureId = this.isWin()
       ? typeof res.captureId === 'string' && res.captureId
@@ -352,10 +366,10 @@ export class PowerPointEngine implements SlideShowEngine {
       windowId,
       ...(captureId !== undefined ? { captureId } : {}),
       ...(isCropRect(res.crop) ? { crop: res.crop } : {}),
-      next: () => call('next', {}),
-      prev: () => call('prev', {}),
-      goto: (index) => call('goto', { index }),
-      close: () => call('close', {})
+      next: () => step('next'),
+      prev: () => step('prev'),
+      goto: async (index) => void (await call('goto', { index })),
+      close: async () => void (await call('close', {}))
     }
     live.sessions.set(deckId, session)
     return session

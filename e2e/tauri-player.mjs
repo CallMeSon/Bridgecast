@@ -631,7 +631,8 @@ try {
   )
   check(!!localPlan, 'with player and default audio device, output window audio plan is local')
 
-  // Reset cleanly to slide 1 step 0 (resumeNative lands on the last click of slide 1 if take raced open).
+  // The take came before the player was ready: it starts the slide, whose animations still play.
+  check((await state()).shown?.step === 0, 'a take before the player is ready starts the slide')
   await dispatch({ type: 'goto', index: 0 })
   await until(async () => {
     const s = (await state()).shown

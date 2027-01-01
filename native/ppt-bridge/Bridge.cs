@@ -633,7 +633,7 @@ namespace PptBridge
             if (how == "next")
             {
                 // The last click of the last shown slide would end the show: stay.
-                if (st0 >= c0 && !AnyShownAfter(s, i0 + 1)) return null;
+                if (st0 >= c0 && !AnyShownAfter(s, i0 + 1)) return Emit(s);
                 v.Next();
             }
             else if (how == "prev") v.Previous();
@@ -642,16 +642,16 @@ namespace PptBridge
                 if (target < 0 || target >= s.Slides) throw new BridgeException("range", "That slide does not exist in this deck.");
                 v.GotoSlide(target + 1);
             }
-            // Let the click or transition settle, then report what PowerPoint says.
-            for (int waited = 0; waited < 150; waited += 30)
+            // Let the click or transition settle, then report what PowerPoint says. Next and Prev nearly always
+            // move; one that stays (it only ended a running animation) is believed after a longer wait.
+            for (int waited = 0; waited < (how == "goto" ? 150 : 500); waited += 30)
             {
                 Thread.Sleep(30);
                 int i, st, c;
                 ReadPos(s, out i, out st, out c);
                 if (Key(i, st, c) != before) break;
             }
-            Emit(s);
-            return null;
+            return Emit(s);
         }
 
         static bool AnyShownAfter(Session s, int zeroBasedFrom)
@@ -660,17 +660,21 @@ namespace PptBridge
             return false;
         }
 
-        void Emit(Session s)
+        /// <summary>Reports the position when it changed, and returns it.</summary>
+        Dictionary<string, object> Emit(Session s)
         {
             int i, st, c;
             ReadPos(s, out i, out st, out c);
             string k = Key(i, st, c);
-            if (k == s.Last) return;
-            s.Last = k;
-            Io.Event("position", new Dictionary<string, object>
+            if (k != s.Last)
             {
-                { "deckId", s.DeckId }, { "index", i }, { "step", st }, { "clicks", c }
-            });
+                s.Last = k;
+                Io.Event("position", new Dictionary<string, object>
+                {
+                    { "deckId", s.DeckId }, { "index", i }, { "step", st }, { "clicks", c }
+                });
+            }
+            return new Dictionary<string, object> { { "index", i }, { "step", st } };
         }
 
         void CloseSession(string deckId, bool quiet)

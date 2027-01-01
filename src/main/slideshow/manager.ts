@@ -168,6 +168,11 @@ export class SlideShowManager {
     return e.session.windowId
   }
 
+  /** Once the show has made the moves asked so far; before that its picture is another slide. */
+  settled(): Promise<unknown> {
+    return this.withTimeout(this.chain).catch(() => {})
+  }
+
   /** Size the deck's slide show window was opened at, null without a session. */
   showSize(deckId: string): Canvas | null {
     const e = this.entries.get(deckId)
@@ -493,7 +498,7 @@ export class SlideShowManager {
     }
     const session = e.session
     // Every engine call is bounded; a hung one is left to the heartbeat and abandoned.
-    const call = (p: Promise<void>): Promise<void> => this.withTimeout(p)
+    const call = <T>(p: Promise<T>): Promise<T> => this.withTimeout(p)
     const walkSlides = slides.map((x, i) => ({ clicks: clicks(i), hidden: !!x.hidden }))
     // Next/prev pressed faster than PowerPoint follows: step there one move at a time instead
     // of jumping (a jump rebuilds the slide's animations). Only along the operator's own
@@ -534,11 +539,11 @@ export class SlideShowManager {
           }
           if (n === 0) return
           const dir = n > 0 ? 1 : -1
-          await call(dir > 0 ? e.session.next() : e.session.prev())
+          let reached = await call(dir > 0 ? e.session.next() : e.session.prev())
           // Step -1 on the same slide: PowerPoint only rewound its automatic animation.
           if (dir < 0 && at.step === 0 && e.pos?.index === at.index && e.pos.step < 0) {
             // The same Back once more leaves the slide.
-            await call(e.session.prev())
+            reached = await call(e.session.prev())
             // Only a change is reported: without one of another slide the show stayed.
             if (e.pos?.index === at.index) {
               at = null // still there: the engine position wins
@@ -546,7 +551,10 @@ export class SlideShowManager {
             }
           }
           passed.add(key(at))
-          at = stepOnce(walkSlides, at, dir)
+          const next = stepOnce(walkSlides, at, dir)
+          // The engine stands elsewhere: this Next only ended a running animation, or the slide
+          // has clicks the deck does not know. Its position wins.
+          at = next && reached && key(reached) !== key(next) ? null : next
         }
       } finally {
         if (!jump && this.entries.get(deckId) === e) {

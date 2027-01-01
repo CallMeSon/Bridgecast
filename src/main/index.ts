@@ -1572,16 +1572,16 @@ function registerSlideshowIpc(
   host: SlideShowHost,
   roleOf: (wc: Electron.WebContents) => AppWindowRole
 ): void {
-  appHandle(Invoke.slideshowSourceId, (e, deckId) => {
+  appHandle(Invoke.slideshowSourceId, async (e, deckId) => {
     assertString(deckId, 'Deck ID')
     // Prepare windows never show a slide show; the operator and outputs do.
     if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
-    return slideshowSourceId(host.manager.captureWindowId(deckId), (types) =>
+    await host.manager.settled()
+    const id = await slideshowSourceId(host.manager.captureWindowId(deckId), (types) =>
       desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } })
-    ).then((id) => {
-      if (process.platform === 'darwin') displayRoute.remember(e.sender.id, id)
-      return id
-    })
+    )
+    if (process.platform === 'darwin') displayRoute.remember(e.sender.id, id)
+    return id
   })
   appHandle(Invoke.slideshowCrop, (e, deckId) => {
     assertString(deckId, 'Deck ID')

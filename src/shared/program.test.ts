@@ -945,6 +945,22 @@ describe('native steps, hidden slides and fallback', () => {
     )
     expect(r.shown?.step).toBe(2)
   })
+
+  it('the slide show starts a slide that waited for it; after a failure it stays built', () => {
+    const live3 = live(3, 0)
+    const waiting: ProgramState = {
+      ...live3,
+      shown: { ...live3.shown!, playback: 'images', fromStart: true }
+    }
+    const started = reduce(waiting, { type: 'resumeNative', deckId: 'N' }, nd).shown
+    expect(started).toMatchObject({ playback: 'native', step: 0 })
+    expect(started).not.toHaveProperty('fromStart')
+    const failed = reduce(waiting, { type: 'nativeFallback', deckId: 'N' }, nd)
+    expect(failed.shown).not.toHaveProperty('fromStart')
+    expect(reduce(failed, { type: 'resumeNative', deckId: 'N' }, nd).shown?.step).toBe(2)
+    // Another deck's failure changes nothing.
+    expect(reduce(waiting, { type: 'nativeFallback', deckId: 'X' }, nd)).toBe(waiting)
+  })
 })
 
 describe('offAir', () => {

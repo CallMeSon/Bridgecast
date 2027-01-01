@@ -378,10 +378,7 @@ impl AppState {
             if action_type == "resumeNative" {
                 return Ok((self.program.clone(), false, None));
             }
-            let mut shown = nat;
-            shown["playback"] = json!("images");
-            shown["step"] = json!(0);
-            next["shown"] = shown;
+            program_rs::port::play_as_images(&self.program, &mut next);
         }
         // Ready gate: a web page goes on air only once it is loaded and a frame was captured.
         let web_ready = |id: &str| self.web.as_ref().is_some_and(|w| w.ready(id));
