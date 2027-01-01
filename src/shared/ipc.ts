@@ -457,7 +457,6 @@ export interface BroadcastMap {
   'web:outputs': WebOutputs
   'web:captureWarnings': WebCaptureWarning[]
   'web:chromeStatus': WebChromeStatus
-  'web:loginClosed': { profile: string }
   'clicker:status': ClickerStatus
   'slideshow:note': string | null
   'slideshow:audioRoute': AudioRouteMode
@@ -635,7 +634,6 @@ export interface Api {
   openWebAccountLogin?(accountId: string): Promise<string>
   signOutWebAccount?(accountId: string): Promise<void>
   removeWebAccount?(accountId: string): Promise<Settings>
-  onWebLoginClosed?(cb: (e: { profile: string }) => void): () => void
   webChromeStatus(): Promise<WebChromeStatus>
   setWebChrome(on: boolean): Promise<WebChromeStatus>
   /** Opens Chrome on the Bridgecast profile; its closing arrives through `onWebChromeStatus`. */

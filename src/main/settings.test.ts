@@ -489,6 +489,17 @@ describe('ndi setting', () => {
       { id: 'default', name: 'Main account' },
       { id: 'a1', name: 'Guest' }
     ])
+
+    const lateDefault = sanitizeSettings({
+      webAccounts: [
+        { id: 'a1', name: 'Guest' },
+        { id: 'default', name: 'Primary' }
+      ]
+    })
+    expect(lateDefault.webAccounts).toEqual([
+      { id: 'default', name: 'Primary' },
+      { id: 'a1', name: 'Guest' }
+    ])
   })
 
   it('validates web account names (1 to 40 chars, unique case-insensitively)', () => {

@@ -121,8 +121,11 @@ impl WebDeps for RealDeps {
         }
     }
 
-    fn login_closed(&self, profile: &str) {
-        let _ = self.app.emit("web:loginClosed", json!({ "profile": profile }));
+    fn login_focus(&self, focused: bool) {
+        if let Some(clicker) = self.app.try_state::<crate::clicker::ClickerHandle>() {
+            clicker.focus.window("web-login", focused);
+            clicker.sync();
+        }
     }
 
     fn level(&self, deck_id: &str) -> f64 {

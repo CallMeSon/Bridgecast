@@ -1268,7 +1268,6 @@ function App({
   const [pptPlayer, setPptPlayer] = useState<PptPlayer>('powerpoint')
   const [webAccounts, setWebAccounts] = useState<WebAccount[]>(defaultWebAccounts)
   const [webAccount, setWebAccount] = useState<string>(DEFAULT_WEB_ACCOUNT_ID)
-  const [webAccountsLoading, setWebAccountsLoading] = useState(true)
   // Set once a choice is saved. The question shows only while the choice is not what runs.
   const [restart, setRestart] = useState<'ask' | 'restarting' | null>(null)
   useEffect(() => {
@@ -1281,7 +1280,6 @@ function App({
         setWebAccount(s.webAccount)
       })
       .catch((e: unknown) => console.warn('[settings] PowerPoint settings failed to load:', e))
-      .finally(() => setWebAccountsLoading(false))
     return api.onOutputSettings((s) => {
       setWebAccounts(s.webAccounts)
       setWebAccount(s.webAccount)
@@ -1874,7 +1872,6 @@ function App({
             ? {
                 accounts: webAccounts,
                 activeId: webAccount,
-                loading: webAccountsLoading,
                 onSelect: selectWebAccount,
                 onAdd: addWebAccount,
                 onRename: renameWebAccount,

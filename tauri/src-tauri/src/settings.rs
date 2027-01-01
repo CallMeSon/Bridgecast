@@ -38,7 +38,7 @@ pub const DEFAULT_WEB_ACCOUNT_NAME: &str = "Main account";
 pub const MAX_WEB_ACCOUNTS: usize = 10;
 pub const WEB_ACCOUNT_NAME_MAX: usize = 40;
 
-fn is_control_or_format(c: char) -> bool {
+pub fn is_control_or_format(c: char) -> bool {
     let u = c as u32;
     c.is_control()
         || matches!(
@@ -80,7 +80,6 @@ pub fn sanitize_web_accounts(raw: &Value) -> Value {
         return default_web_accounts();
     };
     let mut default_name = DEFAULT_WEB_ACCOUNT_NAME.to_string();
-    let mut has_default = false;
     for item in arr {
         if let Some(obj) = item.as_object()
             && obj.get("id").and_then(Value::as_str) == Some(DEFAULT_WEB_ACCOUNT_ID)
@@ -88,18 +87,12 @@ pub fn sanitize_web_accounts(raw: &Value) -> Value {
             if let Some(clean) = clean_web_account_name(obj.get("name")) {
                 default_name = clean;
             }
-            has_default = true;
             break;
         }
     }
-    let mut out: Vec<Value> = Vec::new();
-    let mut seen_ids = std::collections::HashSet::new();
-    let mut seen_names = std::collections::HashSet::new();
-    if !has_default {
-        out.push(json!({ "id": DEFAULT_WEB_ACCOUNT_ID, "name": default_name }));
-        seen_ids.insert(DEFAULT_WEB_ACCOUNT_ID.to_string());
-        seen_names.insert(default_name.to_lowercase());
-    }
+    let mut out: Vec<Value> = vec![json!({ "id": DEFAULT_WEB_ACCOUNT_ID, "name": default_name })];
+    let mut seen_ids = std::collections::HashSet::from([DEFAULT_WEB_ACCOUNT_ID.to_string()]);
+    let mut seen_names = std::collections::HashSet::from([default_name.to_lowercase()]);
     for item in arr {
         if out.len() >= MAX_WEB_ACCOUNTS {
             break;
@@ -113,18 +106,7 @@ pub fn sanitize_web_accounts(raw: &Value) -> Value {
         if !is_valid_web_profile_id(id) || seen_ids.contains(id) {
             continue;
         }
-        let is_def = id == DEFAULT_WEB_ACCOUNT_ID;
-        if !is_def
-            && !seen_ids.contains(DEFAULT_WEB_ACCOUNT_ID)
-            && out.len() >= MAX_WEB_ACCOUNTS - 1
-        {
-            continue;
-        }
-        let Some(name) = (if is_def {
-            Some(default_name.clone())
-        } else {
-            clean_web_account_name(obj.get("name"))
-        }) else {
+        let Some(name) = clean_web_account_name(obj.get("name")) else {
             continue;
         };
         let lower = name.to_lowercase();
@@ -134,17 +116,6 @@ pub fn sanitize_web_accounts(raw: &Value) -> Value {
         seen_ids.insert(id.to_string());
         seen_names.insert(lower);
         out.push(json!({ "id": id, "name": name }));
-    }
-    if !seen_ids.contains(DEFAULT_WEB_ACCOUNT_ID) {
-        let fallback = if seen_names.contains(&DEFAULT_WEB_ACCOUNT_NAME.to_lowercase()) {
-            DEFAULT_WEB_ACCOUNT_ID
-        } else {
-            DEFAULT_WEB_ACCOUNT_NAME
-        };
-        out.insert(0, json!({ "id": DEFAULT_WEB_ACCOUNT_ID, "name": fallback }));
-        if out.len() > MAX_WEB_ACCOUNTS {
-            out.pop();
-        }
     }
     Value::Array(out)
 }
@@ -520,5 +491,18 @@ mod tests {
             "updating settings never deletes or alters the existing default profile folder"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitize_web_accounts_puts_default_first_and_caps_at_ten() {
+        let mut raw: Vec<Value> = (0..12)
+            .map(|i| json!({ "id": format!("acc-{i}"), "name": format!("Account {i}") }))
+            .collect();
+        raw.push(json!({ "id": "default", "name": "Primary" }));
+        let cleaned = sanitize_web_accounts(&Value::Array(raw));
+        let arr = cleaned.as_array().unwrap();
+        assert_eq!(arr.len(), MAX_WEB_ACCOUNTS);
+        assert_eq!(arr[0], json!({ "id": "default", "name": "Primary" }));
+        assert_eq!(arr[1], json!({ "id": "acc-0", "name": "Account 0" }));
     }
 }

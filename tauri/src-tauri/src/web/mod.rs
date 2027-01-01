@@ -155,8 +155,8 @@ pub trait WebDeps: Send + Sync + 'static {
     fn name_deck(&self, _deck_id: &str, _name: &str) {}
     /// Stores a PNG of the page as the deck's slide (thumbnail, poster, Up next).
     fn save_snapshot(&self, _deck_id: &str, _png: &[u8]) {}
-    /// The operator closed the login window of `profile`.
-    fn login_closed(&self, _profile: &str) {}
+    /// The login window gained or lost OS focus (counts as a Bridgecast window for clicker focus).
+    fn login_focus(&self, _focused: bool) {}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -609,7 +609,11 @@ impl WebHost {
                 self.sound_msg(SoundMsg::Forget);
                 self.deps.page_changed(&deck_id);
             }
+            PageEvent::LoginFocus(focused) => {
+                self.deps.login_focus(focused);
+            }
             PageEvent::LoginClosed(profile) => {
+                self.deps.login_focus(false);
                 // Reload pages of this account that are not on air so they pick up the new login.
                 let reload_ids: Vec<String> = self
                     .inner
@@ -633,9 +637,9 @@ impl WebHost {
                         }
                     });
                 }
-                self.deps.login_closed(&profile);
             }
             PageEvent::GaveUp(text) => {
+                self.deps.login_focus(false);
                 self.sound_msg(SoundMsg::Forget);
                 let decks: Vec<String> = match self.inner.lock() {
                     Ok(mut g) => g
@@ -655,6 +659,7 @@ impl WebHost {
                 }
             }
             PageEvent::Exited => {
+                self.deps.login_focus(false);
                 self.sound_msg(SoundMsg::Forget);
                 let decks: Vec<String> = self
                     .inner
@@ -1329,6 +1334,7 @@ impl WebHost {
 
     /// Quit: every page goes.
     pub fn shutdown(&self) {
+        self.deps.login_focus(false);
         if let Ok(mut g) = self.inner.lock() {
             g.closed = true;
             g.pages.clear();
@@ -1365,6 +1371,7 @@ pub(super) mod tests {
         statuses: Mutex<Vec<PageStatus>>,
         names: Mutex<Vec<(String, String)>>,
         snapshots: Mutex<Vec<(String, Vec<u8>)>>,
+        login_focused: AtomicBool,
     }
 
     impl TestDeps {
@@ -1378,6 +1385,7 @@ pub(super) mod tests {
                 statuses: Mutex::new(Vec::new()),
                 names: Mutex::new(Vec::new()),
                 snapshots: Mutex::new(Vec::new()),
+                login_focused: AtomicBool::new(false),
             })
         }
     }
@@ -1415,6 +1423,9 @@ pub(super) mod tests {
         fn save_snapshot(&self, deck_id: &str, png: &[u8]) {
             let call = (deck_id.to_string(), png.to_vec());
             self.snapshots.lock().unwrap().push(call);
+        }
+        fn login_focus(&self, focused: bool) {
+            self.login_focused.store(focused, Ordering::SeqCst);
         }
     }
 
@@ -1983,5 +1994,22 @@ pub(super) mod tests {
         host.migrate_profile_to_default("acc-b");
         assert_eq!(host.debug()["d1"]["profile"], json!("default"));
         assert_eq!(host.debug()["d2"]["profile"], json!("default"));
+    }
+
+    #[test]
+    fn login_window_focus_reports_and_clears_on_close_or_helper_exit() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        let host = WebHost::new(deps.clone(), engine.clone());
+
+        engine.emit_login_focus(true);
+        assert!(deps.login_focused.load(Ordering::SeqCst));
+        engine.emit_login_closed("default");
+        assert!(!deps.login_focused.load(Ordering::SeqCst));
+
+        engine.emit_login_focus(true);
+        assert!(deps.login_focused.load(Ordering::SeqCst));
+        host.on_engine(PageEvent::Exited);
+        assert!(!deps.login_focused.load(Ordering::SeqCst));
     }
 }

@@ -4,8 +4,8 @@
 use crate::hdmi::Rect;
 use crate::screen::Monitor;
 use crate::settings::{
-    DEFAULT_WEB_ACCOUNT_ID, MAX_WEB_ACCOUNTS, WEB_ACCOUNT_NAME_MAX, is_valid_web_profile_id,
-    write_json_atomic,
+    DEFAULT_WEB_ACCOUNT_ID, MAX_WEB_ACCOUNTS, WEB_ACCOUNT_NAME_MAX, is_control_or_format,
+    is_valid_web_profile_id, write_json_atomic,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -17,22 +17,6 @@ pub const DEFAULT_LOGIN_URL: &str = "https://accounts.google.com";
 const PENDING_DELETE_FILE: &str = "pending-delete.json";
 const DELETE_RETRIES: usize = 6;
 const DELETE_RETRY_DELAY: Duration = Duration::from_millis(150);
-
-fn is_control_or_format(c: char) -> bool {
-    let u = c as u32;
-    c.is_control()
-        || matches!(
-            u,
-            0x00AD
-                | 0x061C
-                | 0x180E
-                | 0x200B..=0x200F
-                | 0x202A..=0x202E
-                | 0x2060..=0x2064
-                | 0x2066..=0x206F
-                | 0xFEFF
-        )
-}
 
 /// Validates a new or renamed account name against the existing list.
 pub fn validate_account_name(

@@ -130,56 +130,31 @@ export function defaultWebAccounts(): WebAccount[] {
 }
 
 /**
- * Sanitizes saved website accounts: "default" always exists, ids match Profiles.Folder,
+ * Sanitizes saved website accounts: "default" is always first, ids match Profiles.Folder,
  * names are 1–40 chars and case-insensitively unique, at most 10 accounts total.
  */
 export function sanitizeWebAccounts(raw: unknown): WebAccount[] {
   if (!Array.isArray(raw)) return defaultWebAccounts()
   let defaultName = DEFAULT_WEB_ACCOUNT_NAME
-  let hasDefault = false
   for (const item of raw) {
     if (isObject(item) && item.id === DEFAULT_WEB_ACCOUNT_ID) {
-      const clean = cleanWebAccountName(item.name)
-      if (clean) defaultName = clean
-      hasDefault = true
+      defaultName = cleanWebAccountName(item.name) ?? DEFAULT_WEB_ACCOUNT_NAME
       break
     }
   }
-  const out: WebAccount[] = []
-  const seenIds = new Set<string>()
-  const seenNames = new Set<string>()
-  if (!hasDefault) {
-    out.push({ id: DEFAULT_WEB_ACCOUNT_ID, name: defaultName })
-    seenIds.add(DEFAULT_WEB_ACCOUNT_ID)
-    seenNames.add(defaultName.toLowerCase())
-  }
+  const out: WebAccount[] = [{ id: DEFAULT_WEB_ACCOUNT_ID, name: defaultName }]
+  const seenIds = new Set<string>([DEFAULT_WEB_ACCOUNT_ID])
+  const seenNames = new Set<string>([defaultName.toLowerCase()])
   for (const item of raw) {
     if (out.length >= MAX_WEB_ACCOUNTS) break
-    if (!isObject(item) || !isValidWebProfileId(item.id)) continue
-    if (seenIds.has(item.id)) continue
-    const isDef = item.id === DEFAULT_WEB_ACCOUNT_ID
-    // Reserve the last slot for "default" if it has not appeared yet.
-    if (!isDef && !seenIds.has(DEFAULT_WEB_ACCOUNT_ID) && out.length >= MAX_WEB_ACCOUNTS - 1) {
-      continue
-    }
-    const name = isDef ? defaultName : cleanWebAccountName(item.name)
+    if (!isObject(item) || !isValidWebProfileId(item.id) || seenIds.has(item.id)) continue
+    const name = cleanWebAccountName(item.name)
     if (!name) continue
     const lower = name.toLowerCase()
-    if (!isDef && seenNames.has(lower)) continue
-    if (isDef && seenNames.has(lower)) {
-      // "default" always exists even if an earlier entry took its name.
-      continue
-    }
+    if (seenNames.has(lower)) continue
     seenIds.add(item.id)
     seenNames.add(lower)
     out.push({ id: item.id, name })
-  }
-  if (!seenIds.has(DEFAULT_WEB_ACCOUNT_ID)) {
-    const fallback = seenNames.has(DEFAULT_WEB_ACCOUNT_NAME.toLowerCase())
-      ? DEFAULT_WEB_ACCOUNT_ID
-      : DEFAULT_WEB_ACCOUNT_NAME
-    out.unshift({ id: DEFAULT_WEB_ACCOUNT_ID, name: fallback })
-    if (out.length > MAX_WEB_ACCOUNTS) out.pop()
   }
   return out
 }

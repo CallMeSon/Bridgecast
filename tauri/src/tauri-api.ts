@@ -343,7 +343,6 @@ export function installTauriApi(): void {
     openWebAccountLogin: (accountId) => invoke('web_account_open_login', { accountId }),
     signOutWebAccount: (accountId) => invoke('web_account_sign_out', { accountId }),
     removeWebAccount: (accountId) => invoke('web_account_remove', { accountId }),
-    onWebLoginClosed: (cb) => subscribe('web:loginClosed', cb),
     webChromeStatus: async () => ({
       enabled: false,
       available: false,
