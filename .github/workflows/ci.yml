@@ -39,6 +39,9 @@ jobs:
         run: npm test
       - name: Lint
         run: npm run lint
+      - name: PowerPoint helper self-test
+        shell: bash
+        run: node scripts/build-helpers.mjs && native/ppt-bridge/bin/Release/net48/ppt-bridge.exe --selftest
       - name: E2E
         env:
           PPT_ENGINE_FAKE: '1'
