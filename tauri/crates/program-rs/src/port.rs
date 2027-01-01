@@ -1144,18 +1144,15 @@ fn reduce_core(
         }
         "nativeFallback" => {
             let shown = get_prop(&state, "shown")?;
-            if !js_strict_eq(get_opt_prop(shown, "deckId"), get_prop(action, "deckId")?)
-                || get_prop(shown, "playback")?.as_str() != Some("native")
-            {
+            if !js_strict_eq(get_opt_prop(shown, "deckId"), get_prop(action, "deckId")?) {
                 return Ok(state);
             }
-            let new_shown = spread_obj(
-                shown,
-                [
-                    ("playback", Value::String("images".into())),
-                    ("step", js::number(0.0)),
-                ],
-            );
+            // After a failure the slide show comes back with the slide as it was seen: finished.
+            let mut new_shown = without_start(shown);
+            if get_prop(shown, "playback")?.as_str() == Some("native") {
+                new_shown["playback"] = Value::String("images".into());
+                new_shown["step"] = js::number(0.0);
+            }
             Ok(spread_obj(&state, [("shown", new_shown)]))
         }
         "resumeNative" => {
@@ -1179,11 +1176,16 @@ fn reduce_core(
             }
             let slides = get_prop(deck, "slides")?;
             let slide = index_read(slides, get_prop(shown, "index")?)?;
+            let step = if is_truthy(get_prop(shown, "fromStart")?) {
+                0.0
+            } else {
+                clicks_of(slide)
+            };
             let new_shown = spread_obj(
-                shown,
+                &without_start(shown),
                 [
                     ("playback", Value::String("native".into())),
-                    ("step", js::number(clicks_of(slide))),
+                    ("step", js::number(step)),
                 ],
             );
             Ok(spread_obj(&state, [("shown", new_shown)]))
@@ -1566,6 +1568,31 @@ pub fn segment_of_deck(decks: Value, sections: Value, deck_id: Value) -> Result<
 /// Port of `locateShown` (`src/shared/program.ts:298`).
 pub fn locate_shown(shown: Option<Value>, deck: Option<Value>) -> Result<Option<Value>, String> {
     locate_shown_ref(shown.as_ref(), deck.as_ref())
+}
+
+/// `shown` without its `fromStart` mark.
+fn without_start(shown: &Value) -> Value {
+    let mut rest = shown.clone();
+    if let Some(o) = rest.as_object_mut() {
+        o.shift_remove("fromStart");
+    }
+    rest
+}
+
+/// Port of `playAsImages` (`src/shared/program.ts`): `next`, whose native deck has no slide show
+/// yet, as still images. Only a take marks the slide `fromStart`: after a move inside the deck the
+/// operator keeps the finished slide they saw.
+pub fn play_as_images(prev: &Value, next: &mut Value) {
+    let before = &prev["shown"];
+    let shown = &mut next["shown"];
+    let fresh = shown["step"].as_f64().unwrap_or(0.0) == 0.0
+        && (before["deckId"] != shown["deckId"]
+            || (before["fromStart"] == true && before["index"] == shown["index"]));
+    shown["playback"] = Value::String("images".into());
+    shown["step"] = js::number(0.0);
+    if fresh {
+        shown["fromStart"] = Value::Bool(true);
+    }
 }
 
 /// Port of `followSlideOrder` (`src/shared/program.ts:336`).

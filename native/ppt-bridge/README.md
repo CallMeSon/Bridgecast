@@ -32,8 +32,8 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 | Request | Arguments | Reply (besides `id`, `ok`) |
 | --- | --- | --- |
 | `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true), optional `mirrorX`, `mirrorY` (px) | `windowId` (show HWND, decimal), optional `captureId` (mirror HWND, decimal), `slides`, `audio` (`pipe`/`fallback`), `audioPipe` |
-| `next` / `prev` | `deckId` | none; position is reported as an event |
-| `goto` | `deckId`, `index` (0-based) | none |
+| `next` / `prev` | `deckId` | `index`, `step`: where the show stands now, also when it did not move (a Next that only ended a running animation); a change is reported as an event too. The Mac helper, `lo-bridge` and the Bridgecast player answer nothing here, only the event |
+| `goto` | `deckId`, `index` (0-based) | `index`, `step` |
 | `close` | `deckId` | none |
 | `move` | `x`, `y` (screen px), optional `windowId`, `under`, optional `mirrorX`, `mirrorY` (px) | none; moves every open show window there at its Canvas size (physical px, per-monitor DPI context). The show `windowId` goes directly below the window `under` (the app's output window), every other show to the bottom. When `mirrorX`/`mirrorY` are present, moves each open mirror window there |
 | `moveMirror` | `mirrorX`, `mirrorY` (px), optional `deckId` | none; moves only the parked mirror window(s) without touching show position or Z order |
@@ -63,12 +63,14 @@ Events (no `id`):
 Closing stdin is the shutdown signal: shows are closed, audio is stopped, PowerPoint is quit only if the
 bridge launched it and no other presentation is open. The bridge force-exits 8 s after stdin closed.
 
+`ppt-bridge.exe --selftest` checks the rules that need no PowerPoint; exit code = failures (`ci.yml` runs it).
+
 ### Hang detection
 
 The reader thread answers `ping` itself, without COM (`PingPolicy.cs`). It does **not** answer when:
 
 - a short command or the position poll has been stuck in COM for more than 1 s;
-- `open`/`edit` has run for more than 20 s (a slow `Presentations.Open` is fine, a forever one is not);
+- `open` has run for more than 60 s, the app's own limit for it, or `edit` for more than 20 s (a slow `Presentations.Open` is fine, a forever one is not);
 - a PowerPoint window known to the bridge (main window, show windows) is hung:
   `IsHungAppWindow` or `SendMessageTimeout(WM_NULL, SMTO_ABORTIFHUNG, 500 ms)` fails.
 

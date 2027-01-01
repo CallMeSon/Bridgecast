@@ -138,8 +138,7 @@ try {
 
   // ---- take: the engine opens PowerPoint, the output shows its picture
   // The library points the program at the first deck, so its slide show opens by itself. Taking
-  // it before that finishes plays images first and resumes with every click built (so the first
-  // Next leaves the slide); an operator takes a deck that is ready.
+  // it before that finishes plays images first; an operator takes a deck that is ready.
   await until(status, (s) => s.decks[deck.id] === 'ready', 'engine ready', 120000)
   await dispatch({ type: 'selectDeck', deckId: deck.id })
   let st = await state()

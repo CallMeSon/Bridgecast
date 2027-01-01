@@ -10,6 +10,9 @@ export interface EnginePosition {
   clicks: number
 }
 
+/** Where a Next or Prev left the show; null from an engine that only reports it afterwards. */
+export type Reached = Pick<EnginePosition, 'index' | 'step'> | null
+
 export interface EngineError {
   deckId?: string
   message: string
@@ -23,8 +26,8 @@ export interface EngineSession {
   captureId?: string | null
   /** macOS: the slide inside the captured window (the capture includes the title bar); absent = whole window. */
   crop?: CropRect
-  next(): Promise<void>
-  prev(): Promise<void>
+  next(): Promise<Reached>
+  prev(): Promise<Reached>
   goto(index: number): Promise<void>
   close(): Promise<void>
 }
