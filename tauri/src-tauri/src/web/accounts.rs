@@ -99,11 +99,12 @@ fn name_after_login(
     found: &str,
 ) -> Option<Vec<Value>> {
     let i = position(&list, id)?;
-    if list[i]["name"].as_str() != Some(auto) || found.contains('@') {
+    let found: String = found.chars().filter(|c| !is_control_or_format(*c)).collect();
+    let found = found.trim();
+    if list[i]["name"].as_str() != Some(auto) || found.is_empty() || found.contains('@') {
         return None;
     }
-    let found: String = found.chars().filter(|c| !is_control_or_format(*c)).collect();
-    let cut = |max: usize| found.trim().chars().take(max).collect::<String>();
+    let cut = |max: usize| found.chars().take(max).collect::<String>();
     let name = (1..=MAX_WEB_ACCOUNTS + 1).find_map(|n| {
         let name = if n == 1 {
             cut(WEB_ACCOUNT_NAME_MAX)
