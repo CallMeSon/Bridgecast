@@ -23,7 +23,7 @@ export const GENERATED = [
   {
     pattern: /^docs\/migration\/test-matrix\.md$/i,
     generator:
-      'node scripts/generate-test-matrix.mjs (inputs: e2e/*.mjs, e2e/driver/run-tauri.mjs, package.json, FEATURES.md, docs/features/*.md; the generator file is latin-1)'
+      'node scripts/generate-test-matrix.mjs (inputs: e2e/*.mjs, e2e/driver/run-suites.mjs, package.json, FEATURES.md, docs/features/*.md; the generator file is latin-1)'
   },
   {
     pattern: /^site\/landing\/bridgecast-landing\.html$/i,

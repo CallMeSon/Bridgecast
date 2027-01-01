@@ -71,7 +71,7 @@ self-relaunch drops Playwright's connection).
 | `npm run test:e2e:app-scheme`                             | `app://` protocol                                                     |
 | `npm run test:e2e:import-lag`, `:soak`                    | performance/long-run checks                                           |
 | `npm run test:e2e:all`                                    | local Windows: the CI suites plus clicker, journey and media-omt      |
-| `npm run test:e2e:ci`                                     | CI (both jobs): smoke, network, web, web-bridge, native               |
+| `npm run test:e2e:ci`                                     | the CI suites (Electron); `-- smoke web` runs only these              |
 | `npm run test:e2e:blocked`                                | the suites that CI does not require                                   |
 | `npm run test:packaged`                                   | against an installed build                                            |
 
@@ -84,9 +84,18 @@ xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:web
 ### CI
 
 `.github/workflows/ci.yml` runs on every non-draft PR to `main` (and by hand, not on push to
-`main`): job `check-windows` first, then job `check` (Linux, xvfb). Both run `check:features`,
-typecheck, unit tests, lint and e2e with fakes. Other workflows: `tauri.yml` (the Rust app),
-`dock.yml` (below), `mac.yml` and `mac-bridge.yml` (macOS), `windows-beta.yml`, `nightly.yml`
+`main`): Windows (static checks and the e2e suites in two groups) and Linux (job `check`, xvfb) side by
+side, each with `check:features`, typecheck, unit tests, lint and e2e with fakes. `check-windows` is
+green when all Windows jobs are. A failed suite does not stop the others; the summary at the end of
+the log names it. `quick.yml` is the short answer while you work: the static checks and only the
+suites you name, on one app:
+
+```bash
+gh workflow run quick.yml --ref <branch> -f suite="settings zoom" -f app=tauri
+```
+
+The groups are in `e2e/driver/run-suites.mjs`, balanced by the times in the summaries. Other
+workflows: `tauri.yml` (the Rust app), `dock.yml` (below), `mac.yml` and `mac-bridge.yml` (macOS), `windows-beta.yml`, `nightly.yml`
 (soak), `site.yml` (web pages).
 
 `dock.yml` runs the dock suite with its random walk, which takes 8 minutes: on a PR that changes the

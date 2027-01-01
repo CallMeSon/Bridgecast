@@ -1,7 +1,7 @@
 // Files picked in a dialog or dropped on the console are imported from where they are on disk:
 // the app must learn each path itself, the test never hands one over. The files are real ones,
 // given to the page the way Chromium does it (DOM.setFileInputFiles and a CDP drag).
-// Run: npm run test:e2e:file-paths   or   node e2e/driver/run-tauri.mjs file-paths
+// Run: npm run test:e2e:file-paths   or   npm run test:e2e:tauri -- file-paths
 // On Tauri the PowerPoint export is simulated. On Electron the PowerPoint steps are not run.
 import * as fs from 'node:fs'
 import * as os from 'node:os'

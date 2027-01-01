@@ -1,0 +1,2 @@
+# The same line ends everywhere: on Windows git would write CRLF, and lint warns about each line.
+* text=auto eol=lf

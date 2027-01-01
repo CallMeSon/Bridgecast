@@ -1,0 +1,37 @@
+# After the checkout: Node, node_modules and, on Windows, ffmpeg. The caches beat `npm ci` and choco
+# by half a minute each time, and a branch writes them only when main has none for its lock file.
+name: Setup
+description: Node, node_modules and ffmpeg
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - uses: actions/cache/restore@v4
+      id: modules
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
+    # At once: later the suites put Electron and their own files in there.
+    - if: steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}
+    - if: runner.os == 'Windows'
+      id: ffmpeg
+      uses: actions/cache@v4
+      with:
+        path: C:\ProgramData\chocolatey\lib\ffmpeg
+        key: ffmpeg-windows
+    - if: runner.os == 'Windows' && steps.ffmpeg.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: choco install ffmpeg -y --no-progress
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: Add-Content $env:GITHUB_PATH 'C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg\bin'
