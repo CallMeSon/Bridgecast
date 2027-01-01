@@ -261,8 +261,13 @@ export class AppState {
 
   /** Remove a deck; if it is on the output, the output goes black. */
   removeDeck(eventId: string, deckId: string): ProgramState {
-    this.lib.removeDeck(eventId, deckId)
-    return this.refresh()
+    try {
+      this.lib.removeDeck(eventId, deckId)
+    } finally {
+      // Also when only its files could not be deleted: the deck is gone then.
+      this.refresh()
+    }
+    return this.current
   }
 
   /** Delete an event. Refused while a slide of it, or its KV, is on the output. */
@@ -285,9 +290,12 @@ export class AppState {
     return this.commit(this.normalize({ ...s, ...pos, airEvent }))
   }
 
-  /** `shown` re-located in its deck (any event), or null when that slide is gone. */
+  /**
+   * `shown` re-located in its deck (any event), or null when that slide is gone. The files of a
+   * removed deck may still be there.
+   */
   private locate(s: ProgramState): ProgramState['shown'] {
-    if (!s.shown) return null
+    if (!s.shown || this.lib.eventOfDeck(s.shown.deckId) === null) return null
     try {
       return locateShown(s.shown, this.lib.getDeck(s.shown.deckId))
     } catch {
