@@ -51,7 +51,8 @@ order:
    Interact is on) and the position never moves.
 2. **Reducer.** An unknown or no-op action returns the same state.
 3. **Engine gate.** Taking a native deck while its engine is not ready plays that take as
-   `images` (never black, never desktop); `resumeNative` is refused until ready.
+   `images` (never black, never desktop) and marks it `fromStart` (`playAsImages`);
+   `resumeNative` is refused until ready.
 4. **Web ready gate.** A take that would put a not-ready web page on air is refused
    ("Web page not ready").
 5. **K/B-off gate.** Turning Black or KV off while a failed web page is behind it is
@@ -74,7 +75,9 @@ canvas from what is actually on the output.
 - **Native steps**: Next/Prev step inside a live slide's click animations; Prev lands on
   a fully built slide.
 - **`enginePosition`** corrects `shown` from the real show and never counts as a take.
-- **`nativeFallback` / `resumeNative`** switch the live deck between native and images.
+- **`nativeFallback` / `resumeNative`** switch the live deck between native and images. The show
+  resumes fully built, except a slide with `fromStart`: a take that only waited for the show
+  starts at step 0. A move inside the deck or a failure drops the mark.
 - **`offAir`** clears `shown`, freeze, black, KV, hold and zoom, but keeps the position and
   air event.
 - **`toggleBlack`** clears KV; **`toggleKv`** at STANDBY turns black on instead when the KV

@@ -8,6 +8,7 @@ import {
   initialState,
   kvOnAir,
   locateShown,
+  playAsImages,
   reconcile,
   reduce,
   webKey,
@@ -46,6 +47,7 @@ function same(a: ProgramState, b: ProgramState): boolean {
     a.shown?.index === b.shown?.index &&
     a.shown?.step === b.shown?.step &&
     a.shown?.playback === b.shown?.playback &&
+    a.shown?.fromStart === b.shown?.fromStart &&
     a.shown?.file === b.shown?.file &&
     a.shown?.web?.deckId === b.shown?.web?.deckId
   )
@@ -133,7 +135,7 @@ export class AppState {
       !this.engineReady(nat.deckId)
     ) {
       if (a.type === 'resumeNative') return this.current
-      next = { ...next, shown: { ...nat, playback: 'images', step: 0 } }
+      next = playAsImages(this.current, next)
     }
     // Ready gate: a web page goes on air only once it is loaded and a frame was captured.
     const web = next.shown?.web

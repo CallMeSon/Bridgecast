@@ -1,0 +1,81 @@
+# The short answer while a change is being made: typecheck, unit tests and lint, and beside them only
+# the named suites on one app. By hand, for any branch:
+#   gh workflow run quick.yml --ref <branch> -f suite="focus settings" -f app=tauri
+# The whole gate (ci.yml, which takes its static checks from here) runs once at the end.
+name: Quick
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: E2E suites, as in e2e/<name>.mjs, with spaces between them (empty = none; not tauri-player)
+      app:
+        description: The app that plays them
+        type: choice
+        options: [electron, tauri]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Each step also runs after a failed one, so that one run tells everything.
+      - name: Feature inventory
+        run: npm run check:features
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: npm run lint
+      - name: PowerPoint helper self-test
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: node scripts/build-helpers.mjs && native/ppt-bridge/bin/Release/net48/ppt-bridge.exe --selftest
+
+  tauri-build:
+    if: inputs.suite && inputs.app == 'tauri'
+    uses: ./.github/workflows/tauri-build.yml
+
+  suites:
+    needs: tauri-build
+    if: ${{ !cancelled() && inputs.suite && needs.tauri-build.result != 'failure' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      SUITES: ${{ inputs.suite }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+      PPT_ENGINE_FAKE: '1'
+      PPT_OMT_FAKE: '1'
+      PPT_NDI_FAKE: '1'
+      # The dock's random walk runs in dock.yml.
+      DOCK_SEEDS: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+        if: contains(inputs.suite, 'web-sound')
+      - uses: actions/download-artifact@v4
+        if: inputs.app == 'tauri'
+        with:
+          name: tauri-e2e
+          path: target-e2e/debug
+      - name: Suites on Tauri
+        if: inputs.app == 'tauri'
+        shell: bash
+        run: |
+          npm run build:web-bridge:win
+          npm run test:e2e:tauri -- --no-build $SUITES
+      - name: Suites on Electron
+        if: inputs.app == 'electron'
+        shell: bash
+        run: npm run test:e2e:ci -- $SUITES

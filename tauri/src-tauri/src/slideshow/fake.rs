@@ -28,6 +28,8 @@ struct Inner {
     clicks_override: HashMap<String, Vec<i64>>,
     /// Slides with an animation that starts by itself; true: Back never leaves them.
     automatic: HashMap<String, (Vec<i64>, bool)>,
+    /// Decks with a running animation.
+    running: HashSet<String>,
     live: HashSet<String>,
     /// Shows whose mirror window is gone.
     no_mirror: HashSet<String>,
@@ -130,6 +132,11 @@ impl FakeEngine {
     /// Opens return only after this many ms.
     pub fn delay_ready(&self, ms: u64) {
         self.shared.with(|i| i.ready_delay_ms = ms);
+    }
+
+    /// An animation is running: like PowerPoint, the deck's next Next only ends it.
+    pub fn run_animation(&self, deck_id: &str) {
+        self.shared.with(|i| i.running.insert(deck_id.to_string()));
     }
 
     /// A move (next, prev, goto) takes this long and its position report arrives on another
@@ -267,6 +274,10 @@ impl FakeSession {
         true
     }
 
+    fn reached(&self) -> Option<(i64, i64)> {
+        Some(*self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
     fn move_wait(&self) {
         let ms = self.shared.with(|i| i.move_delay_ms.max(i.slow_move_ms));
         if ms > 0 {
@@ -288,9 +299,12 @@ impl EngineSession for FakeSession {
         self.shared.with(|i| i.no_mirror.contains(&self.deck_id)).then_some(None)
     }
 
-    fn next(&self) -> Result<(), String> {
+    fn next(&self) -> Result<Option<(i64, i64)>, String> {
         self.guard(format!("next:{}", self.deck_id))?;
         self.move_wait();
+        if self.shared.with(|i| i.running.remove(&self.deck_id)) {
+            return Ok(self.reached());
+        }
         let slides = self.slides();
         {
             let mut p = self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -308,14 +322,14 @@ impl EngineSession for FakeSession {
             }
         }
         self.emit(&slides);
-        Ok(())
+        Ok(self.reached())
     }
 
-    fn prev(&self) -> Result<(), String> {
+    fn prev(&self) -> Result<Option<(i64, i64)>, String> {
         self.guard(format!("prev:{}", self.deck_id))?;
         self.move_wait();
         if self.rewind() {
-            return Ok(());
+            return Ok(self.reached());
         }
         let slides = self.slides();
         {
@@ -333,7 +347,7 @@ impl EngineSession for FakeSession {
             }
         }
         self.emit(&slides);
-        Ok(())
+        Ok(self.reached())
     }
 
     fn goto(&self, index: i64) -> Result<(), String> {

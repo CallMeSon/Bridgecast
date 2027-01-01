@@ -51,6 +51,10 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 
 Text >= 4.5:1. Icons and the focus ring >= 3:1 (other control edges use the soft `border-primary`). Every state, both themes, every accent preset (unit test holds the pairs). Custom accent: the picker shows the ratio against white and warns below 3:1 (warning informs, does not block).
 
+### Focus line
+
+One rule (`:focus-visible` in `tokens.css`): 1.5 px solid `--color-focus-ring` on the control's own edge, in place of its border, never outside it, so nothing moves (owner, 2026-12-31). Destructive controls use `--color-focus-ring-error`; an invalid field keeps its error colour. Filled controls (primary and destructive button, ticked or mixed checkbox, selected radio, switch that is on, colour dot, slide thumbnail) also keep 1 px of `--color-bg-primary` inside the line (`.focus-gap`). Link buttons and slider or fader thumbs carry it outside. An event tab has one line round the whole tab (radius 8, 36 px high). `.focus-line` draws it for a hidden or inner control; no component writes its own outline. A focused deck row or dock tab is drawn above the panel card's 1 px edge, and a state bar or ring steps in past the line.
+
 ## Type
 
 - Font: Inter 400 / 500 / 600 / 700, fallback `-apple-system, "Segoe UI", Roboto, Arial, sans-serif`. No monospace anywhere (guard test).

@@ -131,6 +131,8 @@ struct Published {
     open: HashSet<String>,
     fallen: HashSet<String>,
     mirror_failed: bool,
+    /// Open shows that have not reached the slide on air yet.
+    moving: HashSet<String>,
     windows: HashMap<String, WindowInfo>,
 }
 
@@ -280,6 +282,12 @@ impl Core {
             .collect();
         p.fallen = g.fallen.clone();
         p.mirror_failed = !g.mirror_failed.is_empty();
+        p.moving = g
+            .entries
+            .iter()
+            .filter(|(_, e)| e.settling && e.session.is_some() && !e.closing)
+            .map(|(id, _)| id.clone())
+            .collect();
         p.windows = g
             .entries
             .iter()
@@ -322,15 +330,15 @@ impl Core {
 
     /// An engine move from the drive thread. Its reports are sent before its reply but queue for
     /// the manager thread, so they are waited for: the position read next is the current one.
-    fn move_call(
+    fn move_call<T: Send + 'static>(
         &self,
-        f: impl FnOnce() -> Result<(), String> + Send + 'static,
-    ) -> Result<(), String> {
-        self.call(f)?;
+        f: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let reached = self.call(f)?;
         let (tx, rx) = mpsc::channel();
         let _ = self.tx.send(Msg::Drain(tx));
         let _ = rx.recv_timeout(self.timing.hang);
-        Ok(())
+        Ok(reached)
     }
 
     fn notify_status(&self) {
@@ -865,13 +873,14 @@ impl Core {
                     }
                     let dir = if n > 0 { 1 } else { -1 };
                     let s = session.clone();
-                    self.move_call(move || if dir > 0 { s.next() } else { s.prev() })?;
+                    let mut reached =
+                        self.move_call(move || if dir > 0 { s.next() } else { s.prev() })?;
                     let pos = || self.read(|i| i.entries.get(deck_id).and_then(|e| e.pos));
                     // Step -1 on the same slide: PowerPoint only rewound its automatic animation.
                     if dir < 0 && here.1 == 0 && pos().is_some_and(|(i, s)| i == here.0 && s < 0) {
                         // Only rewound: the same Back once more leaves the slide.
                         let s = session.clone();
-                        self.move_call(move || s.prev())?;
+                        reached = self.move_call(move || s.prev())?;
                         // Only a change is reported: without one of another slide the show stayed.
                         if pos().is_some_and(|(i, _)| i == here.0) {
                             at = None; // still there: the engine position wins
@@ -885,7 +894,10 @@ impl Core {
                         json!(dir),
                     )?
                     // The port answers in JS numbers (floats), which `as_i64` rejects.
-                    .and_then(|v| Some((v["index"].as_f64()? as i64, v["step"].as_f64()? as i64)));
+                    .and_then(|v| Some((v["index"].as_f64()? as i64, v["step"].as_f64()? as i64)))
+                    // The engine stands elsewhere: this Next only ended a running animation, or the
+                    // slide has clicks the deck does not know. Its position wins.
+                    .filter(|next| reached.is_none_or(|r| key(r) == key(*next)));
                 }
                 Ok(false)
             })();
@@ -1073,6 +1085,11 @@ impl SlideShowHandle {
             Some(c) => c.clone(),
             None => Some(w.window_id.clone()),
         }
+    }
+
+    /// The show is still on its way to the slide on air: until then its picture is another slide.
+    pub fn moving(&self, deck_id: &str) -> bool {
+        lock(&self.core.published).moving.contains(deck_id)
     }
 
     /// Size the deck's slide show window was opened at.
@@ -1308,10 +1325,7 @@ pub(super) mod tests {
                 if ty == "resumeNative" {
                     return;
                 }
-                let mut shown = nat;
-                shown["playback"] = json!("images");
-                shown["step"] = json!(0);
-                next["shown"] = shown;
+                program_rs::port::play_as_images(&cur, &mut next);
             }
             *lock(&self.program) = next;
             let label = self.label();
@@ -1390,7 +1404,7 @@ pub(super) mod tests {
         wait("session ready", || r.handle.ready(id));
         // The manager resumes a take that was refused as native once the session is open.
         wait("native on air", || r.app.shown()["playback"] == "native");
-        // Back to the first slide and step 0 (a resumed take shows every step built).
+        // Back to the first slide and step 0 (a slide resumed after a failure is built).
         r.app.go(json!({ "type": "goto", "index": 0 }));
         settle(r);
     }
@@ -1441,30 +1455,78 @@ pub(super) mod tests {
         wait("index 2", || r.app.shown()["index"] == 2);
     }
 
-    /// Real runs of the animated sample deck: a take before the session is open plays as images
-    /// and resumes with every click built (`resumeNative`), so the first Next leaves the slide.
+    /// A rig whose deck `a` goes on air at this slide before its session is open.
+    fn early_take(index: i64) -> Rig {
+        let r = rig();
+        r.engine.delay_moves(30);
+        r.engine.delay_ready(150);
+        r.app.go(json!({ "type": "take", "deckId": "a", "file": format!("a-{index}.png") }));
+        assert_eq!(r.app.shown()["playback"], "images");
+        r
+    }
+
+    fn handed_over(r: &Rig) {
+        wait("the slide show took over", || r.app.shown()["playback"] == "native");
+        settle(r);
+    }
+
+    /// A take before the session is open starts the slide once it is: its animations still play.
+    #[test]
+    fn an_early_take_starts_the_slide_when_the_show_is_ready() {
+        let r = early_take(0);
+        handed_over(&r);
+        assert_eq!(r.app.label(), "0:0");
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        assert_eq!(r.app.label(), "0:1");
+
+        let later = early_take(2);
+        handed_over(&later);
+        assert_eq!(later.app.label(), "2:0");
+        assert!(!later.engine.calls().contains(&"next:a".to_string()), "nothing was built");
+    }
+
+    #[test]
+    fn next_during_the_hand_over_plays_the_first_animation() {
+        let r = early_take(2);
+        wait("the slide show took over", || r.app.shown()["playback"] == "native");
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        assert_eq!(r.app.label(), "2:1");
+        assert_eq!(r.engine.calls().iter().filter(|c| *c == "next:a").count(), 1);
+    }
+
+    /// Moved, or after a failure: the operator keeps the finished slide they saw.
+    #[test]
+    fn a_slide_reached_by_a_move_or_kept_through_a_failure_stays_built() {
+        let moved = early_take(0);
+        moved.app.go(json!({ "type": "next" }));
+        moved.app.go(json!({ "type": "prev" }));
+        handed_over(&moved);
+        assert_eq!(moved.app.label(), "0:2");
+
+        let failed = early_take(0);
+        failed.app.go(json!({ "type": "nativeFallback", "deckId": "a" }));
+        handed_over(&failed);
+        assert_eq!(failed.app.label(), "0:2");
+    }
+
+    /// The picture of a show that is not on its slide yet must not go on air (`stream_open`).
+    #[test]
+    fn the_show_is_moving_until_it_stands_on_the_slide_on_air() {
+        let r = rig();
+        r.engine.slow_moves(100);
+        r.app.go(json!({ "type": "take", "deckId": "a", "file": "a-2.png" }));
+        wait("the slide show took over", || r.app.shown()["playback"] == "native");
+        assert!(r.handle.moving("a"));
+        wait("arrived", || !r.handle.moving("a"));
+        assert!(r.engine.calls().contains(&"goto:a:2".to_string()));
+    }
+
     /// A take of an open session walks the clicks first (0:1, 0:2, then 1:0). Moves take time and
     /// their positions arrive on another thread, like the helper's.
     #[test]
-    fn next_walks_the_clicks_of_an_open_session_and_leaves_a_resumed_take() {
-        let early = rig();
-        early.engine.delay_moves(30);
-        early.engine.delay_ready(150);
-        early.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
-        wait("resumed native", || {
-            early.handle.ready("a") && early.app.shown()["playback"] == "native"
-        });
-        assert_eq!(
-            early.app.shown()["step"],
-            2,
-            "a resumed take shows every click built"
-        );
-        settle(&early);
-        early.app.go(json!({ "type": "next" }));
-        wait("next leaves the slide", || early.app.shown()["index"] == 1);
-        settle(&early);
-        assert_eq!(early.app.shown()["step"], 0);
-
+    fn next_walks_the_clicks_of_an_open_session() {
         // The library points the program at the first deck of the event (reconcile): the session
         // opens before the operator takes it.
         let open = rig();
@@ -1535,8 +1597,10 @@ pub(super) mod tests {
     fn a_press_while_the_engine_is_still_moving_is_not_undone() {
         let r = rig();
         r.engine.slow_moves(60);
+        r.engine.delay_ready(100);
         r.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
-        // the resumed take is being built up (goto, next, next)
+        r.app.go(json!({ "type": "nativeFallback", "deckId": "a" }));
+        // the slide is being built up after the failure (goto, next, next)
         wait("building", || r.engine.calls().contains(&"goto:a:0".to_string()));
         r.app.go(json!({ "type": "goto", "index": 2 }));
         settle(&r);
@@ -1553,10 +1617,12 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn goto_same_slide_during_resumed_buildup_resets_to_step_zero_and_keeps_nexts() {
+    fn goto_same_slide_during_a_buildup_resets_to_step_zero_and_keeps_nexts() {
         let r = rig_with(vec![deck("a", "native", &[3, 1, 0])]);
         r.engine.slow_moves(40);
+        r.engine.delay_ready(100);
         r.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        r.app.go(json!({ "type": "nativeFallback", "deckId": "a" }));
         wait("building", || r.engine.calls().contains(&"goto:a:0".to_string()));
         r.app.go(json!({ "type": "goto", "index": 0 }));
         settle(&r);
@@ -1579,6 +1645,21 @@ pub(super) mod tests {
         r.engine.set_engine_clicks("a", vec![0, 0, 0]);
         r.app.go(json!({ "type": "next" }));
         wait("slide 2 from the engine", || r.app.shown()["index"] == 1);
+    }
+
+    /// PowerPoint answers a Next during a running animation by ending it: the label stays too.
+    #[test]
+    fn a_next_that_only_ends_a_running_animation_leaves_the_label() {
+        let r = rig_with(vec![deck("a", "native", &[0, 0])]);
+        go_live(&r, "a");
+        r.engine.run_animation("a");
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        assert_eq!(r.app.label(), "0:0", "engine {:?}", r.engine.calls());
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        assert_eq!(r.app.label(), "1:0");
+        assert_eq!(r.engine.calls().iter().filter(|c| *c == "next:a").count(), 2);
     }
 
     // Back on a slide with an automatic animation: PowerPoint rewinds it first.
@@ -1757,11 +1838,11 @@ pub(super) mod tests {
                 }
                 Ok(())
             }
-            fn next(&self) -> Result<(), String> {
-                Ok(())
+            fn next(&self) -> Result<Option<(i64, i64)>, String> {
+                Ok(None)
             }
-            fn prev(&self) -> Result<(), String> {
-                Ok(())
+            fn prev(&self) -> Result<Option<(i64, i64)>, String> {
+                Ok(None)
             }
             fn goto(&self, _index: i64) -> Result<(), String> {
                 Ok(())

@@ -263,8 +263,9 @@ export class LibreOfficeEngine implements SlideShowEngine {
     return {
       deckId,
       windowId,
-      next: () => call('next', {}),
-      prev: () => call('prev', {}),
+      // lo-bridge reports the position only after its reply.
+      next: () => call('next', {}).then(() => null),
+      prev: () => call('prev', {}).then(() => null),
       goto: (index) => call('goto', { index }),
       close: () => call('close', {})
     }

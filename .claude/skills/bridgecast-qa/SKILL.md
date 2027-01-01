@@ -9,7 +9,7 @@ Pick the targeted suites for the feature area you touched instead of running `sm
 
 ## Where tests run (owner's rule)
 
-- E2E suites, Tauri builds (`cargo` included) and full test runs (`npm test` with no file names) run on **GitHub Actions**: `ci.yml` covers the Electron app, `tauri.yml` the Rust app. `ci.yml` starts by itself only on a pull request into `main`, and `tauri.yml` only on a push to `fix/tauri-**`; on any other branch start them with `gh workflow run ci.yml --ref <branch>` (or `tauri.yml`). Read the result with `gh pr checks <pr>` or `gh run view <run-id> --log-failed`.
+- E2E suites, Tauri builds (`cargo` included) and full test runs (`npm test` with no file names) run on **GitHub Actions**: `quick.yml` runs the static checks and the suites you name on one app (use it while you work), `ci.yml` covers the Electron app, `tauri.yml` the Rust app. `ci.yml` starts by itself only on a pull request into `main`, and `tauri.yml` only on a push to `fix/tauri-**`; on any other branch start them with `gh workflow run ci.yml --ref <branch>` (or `tauri.yml`). Read the result with `gh pr checks <pr>` or `gh run view <run-id> --log-failed`.
 - On the owner's PC only light checks run by default: `npm run verify:docs`, `npm run typecheck`, `npm run lint`, and `npx vitest run <named files>`.
 - One E2E suite on that PC only after the owner said yes for that run. A run that goes on air takes the arrow and Page keys of the whole PC (issue #192).
 - Never send real mouse, keyboard or focus input on the owner's PC.
@@ -17,14 +17,14 @@ Pick the targeted suites for the feature area you touched instead of running `sm
 
 ## 1. Feature area to E2E suite map
 
-| Feature area (`docs/features/`) | Primary suites (`e2e/`) | Tauri (`SHARDS` in `e2e/driver/run-tauri.mjs`) |
+| Feature area (`docs/features/`) | Primary suites (`e2e/`) | Tauri (`GROUPS` in `e2e/driver/run-suites.mjs`) |
 | --- | --- | --- |
 | `never-on-screen.md` | `smoke.mjs`, `native.mjs`, `web-bridge.mjs`, `network.mjs` | all 4 run |
 | `show-control.md` | `smoke.mjs`, `preview.mjs`, `native.mjs`, `clicker.mjs`, `slide-latency.mjs`, `zoom.mjs`, `keep-awake.mjs` | all run |
 | `output.md` | `smoke.mjs`, `network.mjs`, `output-compare.mjs`, `display-mode.mjs` | `smoke`, `network` run; `output-compare` is run on its own (`test:e2e:output-pixels`); `display-mode` not moved |
 | `sound.md` | `smoke.mjs`, `network.mjs`, `mixer.mjs`, `media-omt.mjs`, `web-sound.mjs` | all run (`web-sound` in the `real web page` job) |
 | `decks.md` | `smoke.mjs`, `native.mjs`, `journey-show.mjs`, `file-paths.mjs`, `slide-folder.mjs`, `import-lag.mjs` | all run but `import-lag` |
-| `web-decks.md` | `web-bridge.mjs`, `web-canvas.mjs`, `web-sound.mjs`, `web-snapshot.mjs`, `web-helper.mjs`, `web.mjs`, `web-regression.mjs`, `web-bridge-real.mjs`, `web-bridge-canvas-real.mjs`, `web-engine-real.mjs`, `web-linux-real.mjs` | `web-bridge` (fake helper), `web-canvas`, `web-sound`, `web-snapshot` run; `web` needs real pages, not moved |
+| `web-decks.md` | `web-bridge.mjs`, `web-canvas.mjs`, `web-sound.mjs`, `web-snapshot.mjs`, `web-helper.mjs`, `web.mjs`, `web-regression.mjs`, `web-bridge-real.mjs`, `web-bridge-canvas-real.mjs`, `web-engine-real.mjs`, `web-linux-real.mjs` | `web-bridge` (fake helper), `web-canvas`, `web-sound`, `web-snapshot`, `web-helper` run; `web` needs real pages, not moved |
 | `events.md` | `smoke.mjs`, `preview.mjs`, `new-event.mjs` | all run |
 | `workspace.md` | `settings.mjs`, `tour.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layout.mjs`, `layouts.mjs`, `app-scheme.mjs` | all run but `app-scheme` |
 | `clicker.md` | `clicker.mjs` | runs |
@@ -33,7 +33,7 @@ Only on Tauri: `tauri-crash`, `tauri-live`, `tauri-stream`, `tauri-busy`, `tauri
 
 ### Suite groups in `package.json`
 
-- `npm run test:e2e:ci` — fake-based CI gate: `smoke`, `network`, `web`, `web-bridge`, `native`, `preview`, `slide-latency`, `keep-awake`, `zoom`; `ci.yml` then runs `web-snapshot`, and `web-sound` with a virtual audio device.
+- `npm run test:e2e:ci` — fake-based CI gate: `smoke`, `network`, `web`, `web-bridge`, `native`, `preview`, `slide-latency`, `keep-awake`, `zoom`, `close-on-air`, `focus`, and on GitHub's Windows runners `web-snapshot` and `web-sound` (with a virtual audio device). `-- <suites>` runs only these.
 - `npm run test:e2e:all` — local Windows with PowerPoint and owner media (`BRIDGECAST_TEST_MEDIA`, default `C:/bridgecast-test-media`): `smoke`, `network`, `web`, `web-bridge`, `native`, `preview`, `slide-latency`, `keep-awake`, `web-snapshot`, `web-helper`, `web-sound`, `clicker`, `journey-show --real-media`, `media-omt --real-media`.
 - `npm run test:e2e:blocked` — blocked Electron suites tracked in `docs/superpowers/plans/README.md` (`settings`, `dock`, `popout`, `layout`, `layouts`, `tour`, `update`, `new-event`, `mixer`, `app-scheme`).
 - Single suites: `npm run test:e2e` (`smoke`), `test:e2e:network`, `test:e2e:web`, `test:e2e:web-bridge`, `test:e2e:native`, `test:e2e:preview`, `test:e2e:clicker`, `test:e2e:settings`, `test:e2e:mixer`, `test:e2e:layout`, `test:e2e:dock`, `test:e2e:popout`, `test:e2e:layouts`, `test:e2e:tour`, `test:e2e:update`, `test:e2e:new-event`, `test:e2e:journey`, `test:e2e:real-media`, `test:e2e:app-scheme`, `test:e2e:soak`, `test:e2e:import-lag`, `test:e2e:output-pixels`, `test:e2e:slide-latency`, `test:e2e:keep-awake`, `test:e2e:zoom`, `test:e2e:file-paths`, `test:e2e:web-sound` (shows windows and plays sound).
@@ -43,6 +43,7 @@ What the less obvious suites cover:
 
 - `web-bridge`: the WebView2 path with `FakeWebEngine` (take, helper killed, HOLD, restart, reopen). `web-bridge:real`: diagnostic with the real Windows helper (prints deck status, `desktopCapturer` windows and a capture test). `web-bridge:canvas`: real helper; a canvas larger than the screen still captures the whole page and Interact clicks land right.
 - `journey-show` (`test:e2e:journey`): imports PPT, PDF, video, image and KV and checks both outputs after every step. `test:e2e:real-media` runs it with the owner's files from `BRIDGECAST_TEST_MEDIA`.
+- `dock` (`test:e2e:dock`): its random walk (`e2e/dock-walk.mjs`) runs only in `dock.yml`: on a pull request that changes the dock, every night with new seeds, and by hand. `tauri.yml` runs the suite without it (`DOCK_SEEDS=0`); `ci.yml` does not run the suite.
 - `media-omt --real-media`: sound and level meter with no output and with OMT only.
 - `web-sound` (`test:e2e:web-sound`): Windows only, real web helper and an audio device, **audible**: a web deck is heard once and Mute, Black, KV and the route rule it. Skipped in quiet mode; CI runs it with a virtual audio device (`ci.yml`, and `tauri.yml` for the Rust app). On the owner's PC only with their yes.
 - `web-snapshot`: Windows only, real web helper: a page whose snapshot takes seconds leaves air without HOLD and without a new helper, and a helper that hangs is still replaced. Skipped in quiet mode; `ci.yml` and `tauri.yml` run it.
@@ -58,7 +59,7 @@ Suites migrated to `e2e/driver/index.mjs` call `launchApp(options)` and accept `
   - Spreads `linuxArgs` from `e2e/launch-args.mjs` (`--ozone-platform=x11` on Linux; required on Wayland or self-relaunch drops Playwright's connection).
   - Defaults to quiet mode (`PPT_QUIET_E2E=1`: off-screen, unfocusable, taskbar-free, muted windows; ignored in packaged builds). Pass `--show-windows` or `PPT_QUIET_E2E=0` to show windows for debugging or checks requiring visible windows.
   - Headless Linux: `xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:web`.
-- **Tauri driver** (`e2e/driver/tauri.mjs`, orchestrated by `e2e/driver/run-tauri.mjs`, Windows-only in phase 1):
+- **Tauri driver** (`e2e/driver/tauri.mjs`, orchestrated by `e2e/driver/run-suites.mjs`, Windows-only in phase 1):
   - Connects via WebView2 CDP (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>`, plus `--mute-audio` in quiet mode) + Playwright `chromium.connectOverCDP()` + opt-in localhost Rust control server (`tauri/src-tauri/src/control.rs`, compiled only under `--features e2e`).
   - Binary path: `BRIDGECAST_TAURI_BIN`, or `<CARGO_TARGET_DIR|C:\Users\PC\.cache\bridgecast-target>\debug\bridgecast-tauri.exe`.
   - Build once: `npm run build:tauri:e2e`.

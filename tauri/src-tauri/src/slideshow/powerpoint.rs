@@ -545,7 +545,7 @@ struct PptSession {
 }
 
 impl PptSession {
-    fn call(&self, cmd: &str, extra: Value) -> Result<(), String> {
+    fn call(&self, cmd: &str, extra: Value) -> Result<Value, String> {
         let live = self.live.upgrade().ok_or(self.texts.stopped)?;
         let mut body = json!({ "deckId": self.deck_id });
         if let (Some(b), Value::Object(e)) = (body.as_object_mut(), extra) {
@@ -555,11 +555,18 @@ impl PptSession {
         if traced {
             crate::press_trace::mark("cmd_send", cmd);
         }
-        let res = live.request(cmd, body, MOVE_TIMEOUT).map(|_| ());
+        let res = live.request(cmd, body, MOVE_TIMEOUT);
         if traced {
             crate::press_trace::mark("cmd_reply", cmd);
         }
         res
+    }
+
+    fn step(&self, cmd: &str) -> Result<Option<(i64, i64)>, String> {
+        let at = self.call(cmd, json!({}))?;
+        self.started.store(true, Ordering::SeqCst);
+        // The player reports the position only as an event.
+        Ok(at["index"].as_i64().zip(at["step"].as_i64()))
     }
 }
 
@@ -587,16 +594,12 @@ impl EngineSession for PptSession {
         Ok(())
     }
 
-    fn next(&self) -> Result<(), String> {
-        self.call("next", json!({}))?;
-        self.started.store(true, Ordering::SeqCst);
-        Ok(())
+    fn next(&self) -> Result<Option<(i64, i64)>, String> {
+        self.step("next")
     }
 
-    fn prev(&self) -> Result<(), String> {
-        self.call("prev", json!({}))?;
-        self.started.store(true, Ordering::SeqCst);
-        Ok(())
+    fn prev(&self) -> Result<Option<(i64, i64)>, String> {
+        self.step("prev")
     }
 
     fn goto(&self, index: i64) -> Result<(), String> {
@@ -614,7 +617,7 @@ impl EngineSession for PptSession {
         if let Some(inner) = self.inner.upgrade() {
             (inner.on_session_end)(&self.deck_id);
         }
-        self.call("close", json!({}))
+        self.call("close", json!({})).map(|_| ())
     }
 }
 
@@ -642,6 +645,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       Send @{ id = $pending.id; ok = $true; windowId = '4242'; captureId = '4343'; audio = 'pipe'; audioPipe = '\\\\.\\pipe\\fake' }
       Send @{ id = $r.id; ok = $true }
     }
+    'next' { Send @{ id = $r.id; ok = $true; index = 1; step = 2 } }
     'bad' { Send @{ id = $r.id; ok = $false; code = 'open'; message = 'It would not open.' } }
     default { Send @{ id = $r.id; ok = $true } }
   }
@@ -742,7 +746,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }
             other => panic!("{other:?}"),
         }
-        s.next().unwrap();
+        assert_eq!(s.next().unwrap(), Some((1, 2)), "where the show stands now");
         s.goto(3).unwrap();
         s.close().unwrap();
         let cmds = sent(&r.log);

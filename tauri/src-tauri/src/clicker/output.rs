@@ -35,14 +35,18 @@ fn hook_kind(under_test: bool) -> HookKind {
     }
 }
 
+/// Under test no real shortcut is registered: the operator's keyboard stays theirs.
+/// `PPT_REAL_SHORTCUTS` (on GitHub, where nobody types) registers them all the same.
+fn real_shortcuts(under_test: bool) -> bool {
+    !under_test || (cfg!(feature = "e2e") && env_flag("PPT_REAL_SHORTCUTS").is_some())
+}
+
 struct RealDeps {
     app: AppHandle,
     state: Arc<Mutex<AppState>>,
     focus: Arc<Focus>,
     kind: HookKind,
     fake: FakeHookControl,
-    /// Under test no real shortcut is registered: the operator's keyboard stays theirs.
-    /// `PPT_REAL_SHORTCUTS` (on GitHub, where nobody types) registers them all the same.
     real_shortcuts: bool,
 }
 
@@ -146,8 +150,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         focus: Arc::clone(&focus),
         kind,
         fake,
-        real_shortcuts: !under_test
-            || (cfg!(feature = "e2e") && env_flag("PPT_REAL_SHORTCUTS").is_some()),
+        real_shortcuts: real_shortcuts(under_test),
     };
     let (actor, handle, rx) = super::new(deps, focus, fake_control);
     let _ = std::thread::Builder::new()
@@ -159,12 +162,18 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
 #[cfg(test)]
 mod tests {
     use super::super::CLICKER_KEYS;
-    use super::{HookKind, hook_kind};
+    use super::{HookKind, hook_kind, real_shortcuts};
     use tauri_plugin_global_shortcut::Shortcut;
 
     #[test]
     fn a_test_run_installs_no_real_keyboard_hook() {
         assert!(!matches!(hook_kind(true), HookKind::Helper));
+    }
+
+    #[test]
+    fn a_test_run_takes_no_real_key_and_the_installed_app_does() {
+        assert!(!real_shortcuts(true));
+        assert!(real_shortcuts(false));
     }
 
     /// Every accelerator the clicker claims must be one the shortcut plugin understands.

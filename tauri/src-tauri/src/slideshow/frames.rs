@@ -972,11 +972,11 @@ mod tests {
             fn window_id(&self) -> Option<&str> {
                 None
             }
-            fn next(&self) -> Result<(), String> {
-                Ok(())
+            fn next(&self) -> Result<Option<(i64, i64)>, String> {
+                Ok(None)
             }
-            fn prev(&self) -> Result<(), String> {
-                Ok(())
+            fn prev(&self) -> Result<Option<(i64, i64)>, String> {
+                Ok(None)
             }
             fn goto(&self, _index: i64) -> Result<(), String> {
                 Ok(())

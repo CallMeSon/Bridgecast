@@ -68,8 +68,10 @@ pub trait EngineSession: Send + Sync {
     fn start(&self) -> Result<(), String> {
         Ok(())
     }
-    fn next(&self) -> Result<(), String>;
-    fn prev(&self) -> Result<(), String>;
+    /// Answers where the show stands now (slide, step), or `None` from an engine that only
+    /// reports it as an event.
+    fn next(&self) -> Result<Option<(i64, i64)>, String>;
+    fn prev(&self) -> Result<Option<(i64, i64)>, String>;
     fn goto(&self, index: i64) -> Result<(), String>;
     fn close(&self) -> Result<(), String>;
 }

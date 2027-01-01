@@ -116,10 +116,10 @@ const DropdownItem = ({
       {(state) => (
         <div
           className={cx(
-            'relative flex items-center rounded-md px-2.5 py-2 outline-focus-ring transition duration-100 ease-linear',
+            'relative flex items-center rounded-md px-2.5 py-2 transition duration-100 ease-linear',
             !state.isDisabled && 'group-hover:bg-primary_hover',
             state.isFocused && 'bg-primary_hover',
-            state.isFocusVisible && 'outline-2 -outline-offset-2',
+            state.isFocusVisible && 'focus-line',
             state.hasSubmenu && 'pr-1.5'
           )}
         >
@@ -224,9 +224,9 @@ const DropdownDotsButton = (props: AriaButtonProps & RefAttributes<HTMLButtonEle
       aria-label="Open menu"
       className={(state) =>
         cx(
-          'cursor-pointer rounded-md text-fg-quaternary outline-focus-ring transition duration-100 ease-linear',
+          'cursor-pointer rounded-md text-fg-quaternary transition duration-100 ease-linear',
           (state.isPressed || state.isHovered) && 'text-fg-quaternary_hover',
-          (state.isPressed || state.isFocusVisible) && 'outline-2 outline-offset-2',
+          (state.isPressed || state.isFocusVisible) && 'focus-line',
           typeof props.className === 'function' ? props.className(state) : props.className
         )
       }
