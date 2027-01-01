@@ -2,7 +2,7 @@
 //!
 //! Each open deck runs on its own thread with its own `Player`, triple-buffered BGRA shared memory
 //! for pictures, and raw 48 kHz stereo float32 PCM audio pipe/socket. The stdin reader thread
-//! answers `ping` directly unless any deck thread has been stuck for more than 5 seconds.
+//! answers `ping` directly unless an open deck has been stuck for more than 5 seconds.
 
 mod audio;
 mod export;
@@ -204,7 +204,7 @@ fn handle_open(
     *next_token = next_token.wrapping_add(1);
 
     let (tx, rx) = mpsc::channel();
-    let busy_since_ms = Arc::new(AtomicU64::new(clock_ms()));
+    let busy_since_ms = Arc::new(AtomicU64::new(0));
 
     // Insert before spawning so a fast failure on the worker thread can cleanly remove itself
     // without racing the insert.

@@ -84,10 +84,8 @@ pub fn run_deck(
         let _ = prev.join();
     }
 
-    let opened = {
-        let _busy = BusyGuard::enter(&busy_since_ms);
-        catch_unwind(AssertUnwindSafe(|| open_deck(&params, &tx, &writer)))
-    };
+    // Not busy for `ping`: the app limits an open itself, and a missing answer ends every deck.
+    let opened = catch_unwind(AssertUnwindSafe(|| open_deck(&params, &tx, &writer)));
 
     let (mut player, mut pictures, audio, mut last_pos) = match opened {
         Ok(Ok(parts)) => parts,
