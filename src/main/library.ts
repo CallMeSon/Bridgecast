@@ -149,8 +149,18 @@ function copyEvent(ev: EventMeta): EventMeta {
 /**
  * Windows refuses to delete a folder while something still has a file in it open: a page's last
  * picture, a virus scanner. Tried again for half a second at most, as the app waits for it.
+ * (`maxRetries` of rmSync does not cover EBUSY.)
  */
-const REMOVE_FOLDER = { recursive: true, force: true, maxRetries: 4, retryDelay: 50 }
+function removeFolder(dir: string): void {
+  for (let left = 4; ; left--) {
+    try {
+      return fs.rmSync(dir, { recursive: true, force: true })
+    } catch (e) {
+      if (left === 0) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 125)
+    }
+  }
+}
 
 /** Writes a thumbnail image of `src` to `dest`; throws on failure. */
 export type ThumbWriter = (src: string, dest: string) => void
@@ -380,9 +390,9 @@ export class Library {
     for (const id of ev.deckIds) {
       if (this.eventOfDeck(id) !== null) continue
       this.deckCache.delete(id)
-      fs.rmSync(this.deckDir(id), REMOVE_FOLDER)
+      removeFolder(this.deckDir(id))
     }
-    fs.rmSync(this.kvDir(ev.id), REMOVE_FOLDER)
+    removeFolder(this.kvDir(ev.id))
   }
 
   eventOfDeck(deckId: string): string | null {
@@ -853,7 +863,7 @@ export class Library {
     this.saveEvents()
     this.deckCache.delete(deckId)
     try {
-      fs.rmSync(this.deckDir(deckId), REMOVE_FOLDER)
+      removeFolder(this.deckDir(deckId))
     } catch (e) {
       throw new Error(
         `The deck was removed, but its files could not be deleted. Close any program that has them open. (${e instanceof Error ? e.message : String(e)})`
