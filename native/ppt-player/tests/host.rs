@@ -24,6 +24,9 @@ static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 /// Functional tests run in parallel (`read`); the latency/CPU benchmark runs alone (`write`)
 /// so other tests' video decoders do not skew the 50 ms press-latency measurement on 4-core CI.
 static BENCH_LOCK: RwLock<()> = RwLock::new(());
+/// The player leaves out sound that is more than 100 ms late. Without that, a test runner that
+/// stands still for a moment does not count as a gap.
+const KEEP_LATE_SOUND: (&str, &str) = ("PPT_PLAYER_HOST_TEST_SOUND_LATE_MS", "60000");
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -881,7 +884,7 @@ fn shm_picture_matches_render_frame_byte_for_byte_and_never_tears() {
 #[test]
 fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_pictures() {
     let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
-    let mut host = HostProc::spawn(&[]);
+    let mut host = HostProc::spawn(&[KEEP_LATE_SOUND]);
     let t = Duration::from_secs(10);
 
     // 1. Fixture sound match within 20 ms + silence on a silent slide.
@@ -1043,7 +1046,7 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
 #[test]
 fn hold_waits_until_start_then_plays_from_zero() {
     let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
-    let mut host = HostProc::spawn(&[]);
+    let mut host = HostProc::spawn(&[KEEP_LATE_SOUND]);
     let t = Duration::from_secs(10);
 
     // 1. A held deck with a video on slide 1 gives no second picture and only silence until `start`.
@@ -1316,10 +1319,9 @@ fn slow_pictures_leave_no_gap_in_the_sound() {
     let t = Duration::from_secs(10);
 
     for press in [false, true] {
-        // No sound is left out for being late, so a slow computer does not count as a gap.
         let mut host = HostProc::spawn(&[
             ("PPT_PLAYER_HOST_TEST_SLOW_PICTURE_MS", &PICTURE_MS.to_string()),
-            ("PPT_PLAYER_HOST_TEST_SOUND_LATE_MS", "60000"),
+            KEEP_LATE_SOUND,
         ]);
         let open = host.request(
             "open",
