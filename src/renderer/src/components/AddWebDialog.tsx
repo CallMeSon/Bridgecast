@@ -178,7 +178,14 @@ export function AddWebDialog({ edit, webAccounts, onSubmit, onClose }: Props): R
               <SelectField
                 aria-labelledby={accountLabelId}
                 value={accountId}
-                options={webAccounts.accounts.map((a) => ({ value: a.id, label: a.name }))}
+                options={[
+                  ...webAccounts.accounts.map((a) => ({ value: a.id, label: a.name })),
+                  // A page of a removed first account: it has none until another is chosen.
+                  ...(initialAccount === DEFAULT_WEB_ACCOUNT_ID &&
+                  !webAccounts.accounts.some((a) => a.id === DEFAULT_WEB_ACCOUNT_ID)
+                    ? [{ value: DEFAULT_WEB_ACCOUNT_ID, label: 'No account' }]
+                    : [])
+                ]}
                 disabled={busy}
                 data-testid="add-web-account"
                 onValueChange={(v) => {

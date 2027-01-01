@@ -57,7 +57,7 @@ The full list, with exact argument tuples and result types, is the `InvokeMap` i
 | `app:*`       | `app:version`, `app:closeAnswer`, `app:closeRequested`                                                                                                                                                                           |
 | `displays:*`  | `displays:list`                                                                                                                                                                                                                  |
 
-Tauri only, with no Electron channel: `ppt_player_set` (`Api.setPptPlayer`, which program plays PowerPoint files from the next start), and website accounts on Windows (`web_account_set`, `web_account_rename`, `web_account_open_login`, `web_account_close_login`, `web_account_sign_out`, `web_account_remove`, and the event `web:loginEnded` with `true` when the awaited login finished, `false` when its window went before that).
+Tauri only, with no Electron channel: `ppt_player_set` (`Api.setPptPlayer`, which program plays PowerPoint files from the next start), and website accounts on Windows (`web_account_set`, `web_account_rename`, `web_account_open_login`, `web_account_close_login`, `web_account_used`, `web_account_sign_out`, `web_account_remove`, and the event `web:loginEnded` with `true` when the awaited login finished, `false` when its window went before that).
 
 Broadcasts cover program state, import progress, display changes, HDMI/OMT/NDI status,
 audio and output settings, web status/nav/outputs/warnings, clicker and slideshow

@@ -91,7 +91,7 @@ try {
     ...((tauriWin || process.platform === 'linux') && {
       powerpoint: [tauriWin ? 'ppt-player-seg' : 'import-format-seg']
     }),
-    ...(tauriWin && { accounts: ['web-account-add'] }),
+    ...(tauriWin && { accounts: ['web-account-login'] }),
     about: ['show-tour']
   }
   const listed = await page

@@ -635,6 +635,8 @@ export interface Api {
   renameWebAccount?(accountId: string, name: string): Promise<Settings>
   /** With no id: a new account, saved only when its login finishes. */
   openWebAccountLogin?(accountId?: string): Promise<string>
+  /** Whether a web page of any event opens with this account. */
+  webAccountUsed?(accountId: string): Promise<boolean>
   /** Gives up on the login: its browser window goes too. */
   closeWebAccountLogin?(): Promise<void>
   onWebLoginEnded?(cb: (finished: boolean) => void): () => void

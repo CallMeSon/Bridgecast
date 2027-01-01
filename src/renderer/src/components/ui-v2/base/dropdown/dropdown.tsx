@@ -37,6 +37,8 @@ interface DropdownItemProps extends AriaMenuItemProps {
   icon?: FC<{ className?: string }>
   /** Avatar URL to be displayed on the left side of the item. */
   avatarUrl?: string
+  /** Initials of an avatar without an image, on the left side of the item. */
+  initials?: string
   /** The selection indicator to be displayed on the item. */
   selectionIndicator?: 'checkmark' | 'checkbox' | 'radio' | 'toggle' | 'none'
 }
@@ -47,6 +49,7 @@ const DropdownItem = ({
   addon,
   icon: Icon,
   avatarUrl,
+  initials,
   unstyled,
   selectionIndicator = 'checkmark',
   ...props
@@ -123,13 +126,20 @@ const DropdownItem = ({
             state.hasSubmenu && 'pr-1.5'
           )}
         >
-          {state.selectionMode !== 'none' && !avatarUrl && !Icon && (
+          {state.selectionMode !== 'none' && !avatarUrl && !initials && !Icon && (
             <SelectionIndicator {...state} className="mr-2" />
           )}
 
-          {avatarUrl && (
-            <div className="mr-2 flex size-4 items-center justify-center">
-              <Avatar aria-hidden="true" size="xs" src={avatarUrl} alt={label} className="size-5" />
+          {(avatarUrl || initials) && (
+            <div aria-hidden="true" className="mr-2 flex size-4 items-center justify-center">
+              <Avatar
+                size="xs"
+                src={avatarUrl}
+                initials={initials}
+                border={!!initials}
+                alt={label}
+                className="size-5"
+              />
             </div>
           )}
 
@@ -153,7 +163,7 @@ const DropdownItem = ({
             <span className="ml-1 shrink-0 pr-1 text-xs font-medium text-quaternary">{addon}</span>
           )}
 
-          {state.selectionMode !== 'none' && (avatarUrl || Icon) && (
+          {state.selectionMode !== 'none' && (avatarUrl || initials || Icon) && (
             <SelectionIndicator {...state} className="ml-1" />
           )}
 
@@ -238,6 +248,8 @@ const DropdownDotsButton = (props: AriaButtonProps & RefAttributes<HTMLButtonEle
 
 export const Dropdown = {
   Root: AriaMenuTrigger,
+  /** An unstyled button that opens the menu, for a trigger with its own look. */
+  Trigger: AriaButton,
   Popover: DropdownPopover,
   Menu: DropdownMenu,
   Section: AriaMenuSection,

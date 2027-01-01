@@ -1900,8 +1900,8 @@ impl Library {
         Ok(deck)
     }
 
-    /// Moves every web deck across all events from `from_profile` to the `default` folder.
-    pub fn migrate_web_profile(&mut self, from_profile: &str) -> Result<Vec<String>, String> {
+    /// The decks of every event, each once.
+    fn event_deck_ids(&self) -> Vec<String> {
         let mut deck_ids: Vec<String> = Vec::new();
         for ev in &self.events {
             if let Some(arr) = ev.get("deckIds").and_then(Value::as_array) {
@@ -1912,8 +1912,23 @@ impl Library {
                 }
             }
         }
+        deck_ids
+    }
+
+    /// The stored profile of every web deck of every event.
+    pub fn web_profiles(&mut self) -> Vec<Option<String>> {
+        self.event_deck_ids()
+            .iter()
+            .filter_map(|id| self.read_deck(id).ok())
+            .filter(|d| d["source"] == "web")
+            .map(|d| d["web"]["profile"].as_str().map(ToString::to_string))
+            .collect()
+    }
+
+    /// Moves every web deck across all events from `from_profile` to the `default` folder.
+    pub fn migrate_web_profile(&mut self, from_profile: &str) -> Result<Vec<String>, String> {
         let mut moved = Vec::new();
-        for id in deck_ids {
+        for id in self.event_deck_ids() {
             let Ok(mut deck) = self.read_deck(&id) else {
                 continue;
             };

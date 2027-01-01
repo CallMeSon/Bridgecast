@@ -340,6 +340,7 @@ export function installTauriApi(): void {
     renameWebAccount: (accountId, name) => invoke('web_account_rename', { accountId, name }),
     openWebAccountLogin: (accountId) => invoke('web_account_open_login', { accountId }),
     closeWebAccountLogin: () => invoke('web_account_close_login'),
+    webAccountUsed: (accountId) => invoke('web_account_used', { accountId }),
     onWebLoginEnded: (cb) => subscribe('web:loginEnded', cb),
     signOutWebAccount: (accountId) => invoke('web_account_sign_out', { accountId }),
     removeWebAccount: (accountId) => invoke('web_account_remove', { accountId }),

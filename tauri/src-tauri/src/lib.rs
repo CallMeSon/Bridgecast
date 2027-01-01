@@ -1425,9 +1425,11 @@ async fn web_set_url(
             web::accounts::resolve_profile(existing["web"]["profile"].as_str(), &accounts);
         let next_profile = match profile.as_deref().filter(|p| !p.is_empty()) {
             Some(p) => {
-                if !accounts
-                    .as_array()
-                    .is_some_and(|arr| arr.iter().any(|a| a["id"].as_str() == Some(p)))
+                // "default" with no account of that id: the page stays without an account.
+                if p != settings::DEFAULT_WEB_ACCOUNT_ID
+                    && !accounts
+                        .as_array()
+                        .is_some_and(|arr| arr.iter().any(|a| a["id"].as_str() == Some(p)))
                 {
                     return Err("This account no longer exists. Choose another account.".into());
                 }
@@ -1786,6 +1788,18 @@ async fn web_account_open_login(
         host.close_login(&profile);
     }
     opened
+}
+
+/// Whether a web page of any event opens with this account.
+#[tauri::command]
+fn web_account_used(st: State<'_, ManagedState>, account_id: String) -> Result<bool, String> {
+    let mut guard = lock_state(&st)?;
+    let accounts = guard.settings.get()["webAccounts"].clone();
+    Ok(guard
+        .lib
+        .web_profiles()
+        .iter()
+        .any(|p| web::accounts::resolve_profile(p.as_deref(), &accounts) == account_id))
 }
 
 /// The console gave up on the login: its window goes too.
@@ -2486,6 +2500,7 @@ pub fn run() {
             web_account_rename,
             web_account_open_login,
             web_account_close_login,
+            web_account_used,
             web_account_sign_out,
             web_account_remove,
             web_outputs,
