@@ -37,6 +37,10 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() }}
         run: npm run lint
+      - name: PowerPoint helper self-test
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: node scripts/build-helpers.mjs && native/ppt-bridge/bin/Release/net48/ppt-bridge.exe --selftest
 
   tauri-build:
     if: inputs.suite && inputs.app == 'tauri'

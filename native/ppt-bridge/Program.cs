@@ -9,6 +9,7 @@ namespace PptBridge
         [STAThread]
         static int Main(string[] args)
         {
+            if (Array.IndexOf(args, "--selftest") >= 0) return SelfTest.Run();
             // One-shot: put PowerPoint's session volume/mute back after an abnormal bridge exit.
             if (Array.IndexOf(args, "--restore-audio") >= 0)
             {

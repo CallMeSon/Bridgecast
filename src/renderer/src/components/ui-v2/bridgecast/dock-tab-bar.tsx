@@ -122,7 +122,7 @@ export function DockTabBar({
                 }
               }}
               className={cx(
-                'group/tab relative flex h-full shrink-0 cursor-pointer items-center gap-1 text-xs whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+                'group/tab relative flex h-full shrink-0 cursor-pointer items-center gap-1 text-xs whitespace-nowrap transition-colors select-none',
                 isClosable ? 'pr-1.5 pl-2.5' : 'px-2.5',
                 isActive
                   ? 'z-10 -mb-px rounded-t-sm border-x border-t border-secondary bg-primary_alt font-semibold text-primary'
@@ -141,7 +141,7 @@ export function DockTabBar({
                     onCloseTab?.(tab.id)
                   }}
                   className={cx(
-                    'inline-flex size-4 cursor-pointer items-center justify-center rounded-xs text-fg-quaternary transition-opacity hover:bg-primary_hover hover:text-fg-secondary focus-visible:outline-2 focus-visible:outline-brand',
+                    'inline-flex size-4 cursor-pointer items-center justify-center rounded-xs text-fg-quaternary transition-opacity hover:bg-primary_hover hover:text-fg-secondary',
                     showClose
                       ? 'opacity-100'
                       : 'opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100'

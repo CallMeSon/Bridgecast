@@ -79,11 +79,11 @@ const SelectValue = ({
     <AriaButton
       ref={ref}
       className={cx(
-        'relative flex w-full cursor-pointer items-center rounded-lg bg-bg-primary shadow-xs ring-1 ring-primary outline-hidden transition duration-100 ease-linear ring-inset',
-        (isFocused || isOpen) && 'ring-2 ring-brand',
+        'relative flex w-full cursor-pointer items-center rounded-lg bg-bg-primary shadow-xs ring-1 ring-primary transition duration-100 ease-linear ring-inset',
+        (isFocused || isOpen) && 'focus-line',
         isDisabled && 'cursor-not-allowed opacity-50',
         isInvalid && 'ring-error_subtle',
-        isInvalid && (isFocused || isOpen) && 'ring-2 ring-error'
+        isInvalid && (isFocused || isOpen) && 'outline-error'
       )}
     >
       <AriaSelectValue<SelectItemType>

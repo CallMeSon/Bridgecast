@@ -308,7 +308,6 @@ const ROW_LABEL =
 /** One piece of the segmented track: the items are siblings, so each draws its part of it. */
 const PIECE =
   'cursor-pointer border-y border-border-secondary bg-bg-tertiary py-0.5 pr-0.5 outline-hidden first-of-type:rounded-l-md first-of-type:border-l first-of-type:pl-0.5 last-of-type:rounded-r-md last-of-type:border-r dark:bg-bg-primary'
-const RING = 'outline-2 -outline-offset-2 outline-focus-ring outline-solid'
 
 /** A label with a segmented choice beside it, one radio item per segment. */
 export function MenuSegments({
@@ -347,7 +346,7 @@ export function MenuSegments({
             <span
               data-row={label}
               data-checked={isSelected || undefined}
-              className={cn(SEGMENT, 'px-2 text-xs', isFocusVisible && RING)}
+              className={cn(SEGMENT, 'px-2 text-xs', isFocusVisible && 'focus-line')}
             >
               {c.label}
             </span>
@@ -394,7 +393,7 @@ export function MenuButtons({
               className={cn(
                 'flex size-7 items-center justify-center rounded-md border border-border-secondary text-fg-quaternary',
                 isFocused && 'bg-primary_hover',
-                isFocusVisible && RING
+                isFocusVisible && 'focus-line'
               )}
             >
               <Icon className="size-4 stroke-2" />
@@ -433,7 +432,7 @@ export function MenuSwitch({
             className={cn(
               'flex items-center rounded-md px-2.5 py-2',
               isFocused && 'bg-primary_hover',
-              isFocusVisible && RING
+              isFocusVisible && 'focus-line'
             )}
           >
             <span className={ROW_LABEL}>{label}</span>

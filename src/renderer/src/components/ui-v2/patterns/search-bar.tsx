@@ -45,15 +45,13 @@ export function SearchBar({
             shortcut={isEmpty ? shortcut : undefined}
             autoComplete="off"
             data-testid={testId}
-            // 1px brand border plus a soft 3px halo while focused.
-            wrapperClassName="focus-within:ring-1 focus-within:ring-brand focus-within:outline-3 focus-within:outline-brand/20"
             inputClassName={cx(
               'py-2.5 text-sm [&::-webkit-search-cancel-button]:hidden',
               !isEmpty && 'pr-10'
             )}
           />
           {!isEmpty && (
-            <AriaButton className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-fg-quaternary outline-brand hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2">
+            <AriaButton className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-fg-quaternary hover:bg-primary_hover hover:text-fg-quaternary_hover">
               <XClose aria-hidden="true" className="size-4" />
             </AriaButton>
           )}

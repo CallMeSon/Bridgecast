@@ -68,6 +68,7 @@ namespace PptBridge
             return res;
         }
 
+        readonly Arrivals arrivals = new Arrivals();
         readonly object gate = new object();
         readonly IntPtr dev, ctx, dxgi, adapter, factory, sc;
         readonly IDirect3DDevice winrtDevice;
@@ -168,14 +169,31 @@ namespace PptBridge
 
         void OnFrameArrived(Direct3D11CaptureFramePool sender, object args)
         {
+            arrivals.Add(() => DrawNewest(sender));
+        }
+
+        /// <summary>The newest picture of the pool; null when it is empty.</summary>
+        static Direct3D11CaptureFrame Newest(Direct3D11CaptureFramePool pool)
+        {
+            Direct3D11CaptureFrame newest = null, frame;
+            while ((frame = pool.TryGetNextFrame()) != null)
+            {
+                newest?.Dispose();
+                newest = frame;
+            }
+            return newest;
+        }
+
+        void DrawNewest(Direct3D11CaptureFramePool sender)
+        {
             if (disposed) return;
-            if (!System.Threading.Monitor.TryEnter(gate, 0)) return;
+            if (!System.Threading.Monitor.TryEnter(gate, 0)) return; // being disposed
             try
             {
                 if (disposed) return;
                 try
                 {
-                    using (var frame = sender.TryGetNextFrame())
+                    using (var frame = Newest(sender))
                     {
                         if (frame == null) return;
                         int fw = frame.ContentSize.Width, fh = frame.ContentSize.Height;

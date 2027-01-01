@@ -279,6 +279,8 @@ try {
   await take(slides.id, slides.eventId)
   check(await shows(RED), 'a slide show that cannot be captured shows its slide')
   check(await stays(RED, 4000), 'the slide stays while there is no picture')
+  await app.feedStream(slides.id, { rgb: [0, 0, 0], width: 640, height: 360 })
+  check(await stays(RED, 4500), 'a black first picture does not replace the slide')
   const blue = () => app.feedStream(slides.id, { rgb: BLUE, width: 640, height: 360 })
   await blue()
   check(await shows(BLUE), 'a slide show that can be captured again is live by itself')

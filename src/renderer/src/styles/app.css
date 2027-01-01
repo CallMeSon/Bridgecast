@@ -134,7 +134,7 @@ header > .evtabs {
 .tabsbar {
   display: flex;
   align-self: stretch;
-  gap: 12px;
+  gap: 4px;
   min-width: 0;
   margin-bottom: -1px;
   overflow-x: auto;
@@ -156,8 +156,8 @@ header > .evtabs {
   right: 0;
   z-index: 1;
 }
-/* Its cover, so a tab scrolled under it does not shine through, 8px past each side. The sides are
-   shadows: they add no scroll width. The header's line runs on through all of it. */
+/* Its cover, so a tab scrolled under it does not shine through, 4px (the gap) past each side. The
+   sides are shadows: they add no scroll width. The header's line runs on through all of it. */
 .otab[data-live]::before {
   content: '';
   position: absolute;
@@ -166,10 +166,10 @@ header > .evtabs {
   background: var(--color-bg-primary);
   border-bottom: 1px solid var(--color-border-secondary);
   box-shadow:
-    -8px -1px 0 var(--color-bg-primary),
-    8px -1px 0 var(--color-bg-primary),
-    -8px 0 0 var(--color-border-secondary),
-    8px 0 0 var(--color-border-secondary);
+    -4px -1px 0 var(--color-bg-primary),
+    4px -1px 0 var(--color-bg-primary),
+    -4px 0 0 var(--color-border-secondary),
+    4px 0 0 var(--color-border-secondary);
 }
 /* The tab's own line again, above the cover. */
 .otab[data-live]::after {
@@ -205,12 +205,19 @@ header > .evtabs {
   position: relative;
   margin-top: 2px;
 }
-.otab-main:focus-visible,
-.otab .x:focus-visible,
-.homebtn:focus-visible,
-.newbtn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+/* The name's line goes round the whole tab, its end mark too: 36px high in the middle of it. */
+.otab-main:focus-visible {
+  outline: none;
+}
+.otab-ring {
+  display: none;
+  position: absolute;
+  inset: 8px 0 6px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+:root:not([data-input='mouse']) .otab:has(.otab-main:focus-visible) .otab-ring {
+  display: block;
 }
 .newbtn {
   flex: none;
@@ -427,11 +434,9 @@ button.clicker-chip[data-state='taken']:hover {
   font: inherit;
   text-align: right;
   cursor: text;
+  outline: none;
 }
-.level-num input:focus-visible,
 .level-num input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
   background: var(--raised);
 }
 /* In the popovers (VolumeSlider) the number sits in an input box of its own. */
@@ -448,16 +453,12 @@ button.clicker-chip[data-state='taken']:hover {
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
-.vol .level-num:focus-within {
-  box-shadow: inset 0 0 0 2px var(--color-border-brand);
-}
 .vol .level-num > span {
   color: var(--color-text-tertiary);
 }
 .vol .level-num input {
   flex: 1;
   min-width: 0;
-  outline: none;
   background: transparent;
 }
 .level-num input:disabled {
@@ -488,9 +489,6 @@ button.clicker-chip[data-state='taken']:hover {
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
 }
-.live-vol-num.level-num:focus-within {
-  box-shadow: inset 0 0 0 2px var(--color-border-brand);
-}
 .live-vol-num.level-num input {
   width: 100%;
   min-width: 0;
@@ -500,7 +498,6 @@ button.clicker-chip[data-state='taken']:hover {
   text-align: right;
   font: inherit;
   color: inherit;
-  outline: none;
 }
 .live-vol-num.level-num > span {
   color: var(--color-text-tertiary);
@@ -573,8 +570,10 @@ button.clicker-chip[data-state='taken']:hover {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  width: 100%;
-  padding: 8px 0;
+  /* Room for the focus line beside the check mark and the words. */
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 8px;
   border-radius: 8px;
   text-align: left;
   color: var(--color-text-secondary);
@@ -583,10 +582,6 @@ button.clicker-chip[data-state='taken']:hover {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.canvas-opt:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 .canvas-opt .chk {
   flex: none;
@@ -864,10 +859,6 @@ main {
 .deck:active {
   background: var(--color-bg-secondary_hover);
 }
-.deck:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .deck.dragging {
   opacity: 0.4;
 }
@@ -984,7 +975,8 @@ main {
    wash below (the live row is also the current one most of the time). */
 .deck[aria-current='true'] {
   background: var(--color-bg-tertiary);
-  box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
+  --bar: var(--color-fg-quaternary);
+  box-shadow: inset 3px 0 0 var(--bar);
 }
 .deck[aria-current='true'] .sub,
 .deck[aria-current='true'] .meta,
@@ -994,14 +986,16 @@ main {
 /* The previewed deck: neutral, one step stronger on hover. On the live deck the live look wins. */
 .deck.preview:not(.live, .frozen) {
   background: var(--color-bg-tertiary);
-  box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
+  --bar: var(--color-fg-quaternary);
+  box-shadow: inset 3px 0 0 var(--bar);
 }
 .deck.preview:not(.live, .frozen):hover,
 .deck.preview:not(.live, .frozen):active {
   background: var(--color-bg-quaternary);
 }
 .deck.preview:not(.live, .frozen):active {
-  box-shadow: inset 3px 0 0 var(--color-text-tertiary);
+  --bar: var(--color-text-tertiary);
+  box-shadow: inset 3px 0 0 var(--bar);
 }
 .deck.preview:not(.live, .frozen) .sub,
 .deck.preview:not(.live, .frozen) .meta,
@@ -1011,7 +1005,8 @@ main {
 .deck.live,
 .deck.frozen {
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  --bar: var(--accent);
+  box-shadow: inset 3px 0 0 var(--bar);
 }
 /* e2e/layout.mjs: the live row's secondary text is --text-2. */
 .deck.live .sub,
@@ -1044,10 +1039,6 @@ main {
 }
 .deck-more[aria-expanded='true'] {
   background: var(--color-bg-secondary_hover);
-}
-.deck-more:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* One-time import warning under a deck row or card: quiet inline text, warning icon and X button,
    with a single unified highlight wash on .deck-row.has-warning so nothing overlaps or crowds. */
@@ -1115,10 +1106,6 @@ main {
 .deck-notice-close:hover {
   background: var(--color-bg-secondary_hover);
   color: var(--color-text-primary);
-}
-.deck-notice-close:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* Row status: the tag, web chip and row-end sit at the right of the second line. */
 .deck > .row-end,
@@ -1297,10 +1284,6 @@ main {
 }
 .section:hover {
   background: var(--color-bg-primary_hover);
-}
-.section:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .section .tag {
   flex: none;
@@ -1524,6 +1507,25 @@ main {
 .decks[data-view='grid'] .deck-row.has-warning > .deck.frozen {
   background: transparent;
   box-shadow: none;
+}
+/* A panel card draws its 1px edge over its content, so a focused deck row is drawn above it. Its
+   state bar or ring steps in past the focus line, with 1px of the page between. */
+:root:not([data-input='mouse']) .deck-row:has(> .deck:focus-visible) > * {
+  z-index: 6;
+}
+:root:not([data-input='mouse'])
+  .decks[data-view='list']
+  .deck.deck:is([aria-current='true'], .preview, .live, .frozen):focus-visible {
+  box-shadow:
+    inset 2.5px 0 0 var(--color-bg-primary),
+    inset 5.5px 0 0 var(--bar);
+}
+:root:not([data-input='mouse'])
+  .decks[data-view='grid']
+  .deck.deck:is([aria-current='true'], .preview, .live, .frozen):focus-visible {
+  box-shadow:
+    inset 0 0 0 2.5px var(--color-bg-primary),
+    inset 0 0 0 4.5px var(--bar);
 }
 .decks[data-view='grid'] .deck-notice {
   padding: 0 6px 8px;
@@ -2167,16 +2169,28 @@ footer .empty {
 }
 .th[data-role='live'] .im::after,
 .th[data-role='frozen'] .im::after {
+  --th-state: var(--tally);
   box-shadow: inset 0 0 0 2px var(--tally);
 }
 .th:is([data-role='next'], [data-role='preview']) .im::after {
+  --th-state: var(--next-ring);
   box-shadow: inset 0 0 0 2px var(--next-ring);
 }
 .th[data-role='pos'] .im::after {
   box-shadow: inset 0 0 0 1.5px var(--color-text-secondary);
 }
+/* The picture covers the button's edge, so the line lies on the overlay, with the 1px gap of a
+   filled control and the slide's state ring inside it. */
 .th:focus-visible {
-  outline-offset: 2px;
+  outline: none;
+}
+:root:not([data-input='mouse']) .th:focus-visible .im::after {
+  border: 0;
+  outline: 1.5px solid var(--color-focus-ring);
+  outline-offset: -1.5px;
+  box-shadow:
+    inset 0 0 0 2.5px var(--color-bg-primary),
+    inset 0 0 0 4.5px var(--th-state, transparent);
 }
 /* Slide number inside the thumbnail, on a dark chip so it reads on any slide. */
 .th .no {
@@ -2498,10 +2512,6 @@ footer .empty {
   margin-left: 12px;
   font-weight: 600;
 }
-.prepare-stage:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
 .prepare-gone {
   margin: 0;
   padding: 8px 16px 12px;
@@ -2564,9 +2574,6 @@ footer .empty {
   z-index: 2;
   background: transparent;
   cursor: default;
-}
-.pgm-capture:focus-visible {
-  outline-offset: -2px;
 }
 
 .prepare-footer {

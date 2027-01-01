@@ -69,7 +69,7 @@ export const Slider = ({
                     className={({ isFocusVisible, isDragging }) =>
                       cx(
                         'top-1/2 box-border size-6 cursor-grab rounded-full bg-slider-handle-bg shadow-md ring-2 ring-slider-handle-border ring-inset',
-                        isFocusVisible && 'outline-2 outline-offset-2 outline-focus-ring',
+                        isFocusVisible && 'focus-line outline-offset-2',
                         isDragging && 'cursor-grabbing'
                       )
                     }

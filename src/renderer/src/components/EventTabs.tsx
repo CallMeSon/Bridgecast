@@ -198,7 +198,7 @@ export function EventTabs({
             return (
               <div
                 key={ev.id}
-                className="otab gap-1 border-b-2 border-transparent px-0.5 text-sm font-semibold text-quaternary transition-colors duration-100 hover:text-secondary data-[selected]:border-fg-brand-primary data-[selected]:text-brand-secondary"
+                className="otab gap-1 border-b-2 border-transparent px-1.5 text-sm font-semibold text-quaternary transition-colors duration-100 hover:text-secondary data-[selected]:border-fg-brand-primary data-[selected]:text-brand-secondary"
                 role="presentation"
                 data-selected={isSel || undefined}
                 data-live={live || undefined}
@@ -240,6 +240,7 @@ export function EventTabs({
                     <X size={12} aria-hidden="true" />
                   </button>
                 )}
+                <span className="otab-ring focus-line" aria-hidden="true" />
               </div>
             )
           })}

@@ -45,6 +45,15 @@ jobs:
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
         if: matrix.group == 2
       - run: npm run test:e2e:ci -- --group=${{ matrix.group }}
+        env:
+          FOCUS_SHOTS: ${{ github.workspace }}\focus-shots
+      # Pictures of focus.mjs; the other group has none.
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.group == 1
+        with:
+          name: focus-shots
+          path: focus-shots
+          if-no-files-found: ignore
 
   check-windows:
     needs: [windows, suites]

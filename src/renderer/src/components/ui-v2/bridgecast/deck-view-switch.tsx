@@ -18,10 +18,9 @@ export interface DeckViewSwitchProps {
 }
 
 const ITEM = [
-  'flex items-center justify-center rounded-md text-fg-quaternary outline-none transition-colors',
+  'flex items-center justify-center rounded-md text-fg-quaternary transition-colors',
   'hover:text-fg-quaternary_hover',
-  'selected:bg-bg-primary_alt selected:text-text-secondary selected:shadow-sm',
-  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'
+  'selected:bg-bg-primary_alt selected:text-text-secondary selected:shadow-sm'
 ].join(' ')
 
 /**

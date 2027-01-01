@@ -1,7 +1,7 @@
 /** The All open events button and its gap. */
 const MORE = 36
 /** The space between two tabs (.tabsbar). */
-const TAB_GAP = 12
+const TAB_GAP = 4
 
 const moreSpace = (list: HTMLElement): number =>
   list.parentElement?.querySelector('[data-testid=tab-overflow]') ? MORE : 0

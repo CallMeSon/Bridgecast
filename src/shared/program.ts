@@ -34,6 +34,11 @@ export interface ShownSlide {
    * fallen back (engine not ready or failed). Absent on state from before it existed.
    */
   playback?: Playback
+  /**
+   * The deck went on air before its slide show was ready and nobody has moved since: the slide
+   * show starts this slide from its beginning, so that its animations can play.
+   */
+  fromStart?: true
 }
 
 export interface ProgramState {
@@ -167,6 +172,30 @@ export const initialState: ProgramState = {
 /** The page on air is heard on this PC's default device without a copy from Bridgecast. */
 export function webPagePlaysItself(s: ProgramState): boolean {
   return s.webPageSounds && !!s.shown?.web
+}
+
+/**
+ * `next`, whose native deck has no slide show yet, as still images. Only a take marks the slide
+ * `fromStart`: after a move inside the deck the operator keeps the finished slide they saw.
+ */
+export function playAsImages(prev: ProgramState, next: ProgramState): ProgramState {
+  const shown = next.shown!
+  const before = prev.shown
+  const fresh =
+    !shown.step &&
+    (before?.deckId !== shown.deckId ||
+      (before.fromStart === true && before.index === shown.index))
+  const images: ShownSlide = { ...shown, playback: 'images', step: 0 }
+  if (fresh) images.fromStart = true
+  return { ...next, shown: images }
+}
+
+/** `shown` without its `fromStart` mark (the same object when it has none). */
+function withoutStart(shown: ShownSlide): ShownSlide {
+  if (!shown.fromStart) return shown
+  const rest = { ...shown }
+  delete rest.fromStart
+  return rest
 }
 
 /** Move the operator position (index must exist in deck); `shown` follows unless frozen. */
@@ -562,9 +591,15 @@ function reduceCore(
         index: own ? action.index : state.index
       }
     }
-    case 'nativeFallback':
-      if (state.shown?.deckId !== action.deckId || state.shown.playback !== 'native') return state
-      return { ...state, shown: { ...state.shown, playback: 'images', step: 0 } }
+    case 'nativeFallback': {
+      if (state.shown?.deckId !== action.deckId) return state
+      // After a failure the slide show comes back with the slide as it was seen: finished.
+      const shown = withoutStart(state.shown)
+      if (shown.playback === 'native') {
+        return { ...state, shown: { ...shown, playback: 'images', step: 0 } }
+      }
+      return shown === state.shown ? state : { ...state, shown }
+    }
     case 'resumeNative': {
       const shown = state.shown
       const deck = decks.find((d) => d.id === action.deckId)
@@ -572,7 +607,11 @@ function reduceCore(
       if (shown.playback !== 'images' || playbackOf(deck as DeckMeta) !== 'native') return state
       return {
         ...state,
-        shown: { ...shown, playback: 'native', step: clicksOf(deck.slides[shown.index]) }
+        shown: {
+          ...withoutStart(shown),
+          playback: 'native',
+          step: shown.fromStart ? 0 : clicksOf(deck.slides[shown.index])
+        }
       }
     }
     case 'nextDeck':

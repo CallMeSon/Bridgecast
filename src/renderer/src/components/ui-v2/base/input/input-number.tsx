@@ -76,22 +76,19 @@ export const InputNumberBase = ({
       ref={groupRef}
       className={({ isFocusWithin, isDisabled, isInvalid }) =>
         cx(
-          'relative flex w-full flex-row items-stretch rounded-lg bg-bg-primary shadow-xs outline-1 -outline-offset-1 outline-primary transition-all duration-100 ease-linear',
+          'relative flex w-full flex-row items-stretch rounded-lg bg-bg-primary shadow-xs transition-all duration-100 ease-linear',
 
-          isFocusWithin && !isDisabled && 'outline-2 -outline-offset-2 outline-brand',
+          isFocusWithin && !isDisabled
+            ? 'focus-line'
+            : 'outline-1 -outline-offset-1 outline-primary',
 
           // Disabled state styles
           isDisabled && 'cursor-not-allowed opacity-50 in-data-input-wrapper:opacity-100',
           'group-disabled:cursor-not-allowed group-disabled:opacity-50 in-data-input-wrapper:group-disabled:opacity-100',
 
-          // Invalid state styles
-          isInvalid && 'outline-error_subtle',
-          'group-invalid:outline-error_subtle',
-
-          // Invalid state with focus-within styles
-          isInvalid && isFocusWithin && 'outline-2 -outline-offset-2 outline-error',
-          isFocusWithin &&
-            'group-invalid:outline-2 group-invalid:-outline-offset-2 group-invalid:outline-error',
+          // An invalid field keeps its error colour, focused or not
+          isInvalid && (isFocusWithin ? 'outline-error' : 'outline-error_subtle'),
+          isFocusWithin ? 'group-invalid:outline-error' : 'group-invalid:outline-error_subtle',
 
           context?.wrapperClassName,
           wrapperClassName
@@ -141,7 +138,7 @@ export const InputNumberBase = ({
         >
           <AriaButton
             slot="increment"
-            className="flex flex-1 cursor-pointer items-center justify-center text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex flex-1 cursor-pointer items-center justify-center text-fg-quaternary transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ChevronUp
               className={cx('size-3 stroke-3', size === 'lg' && 'size-3.5 stroke-[2.57px]')}
@@ -149,7 +146,7 @@ export const InputNumberBase = ({
           </AriaButton>
           <AriaButton
             slot="decrement"
-            className="flex flex-1 cursor-pointer items-center justify-center border-t border-primary text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex flex-1 cursor-pointer items-center justify-center border-t border-primary text-fg-quaternary transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ChevronDown
               className={cx('size-3 stroke-3', size === 'lg' && 'size-3.5 stroke-[2.57px]')}

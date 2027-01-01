@@ -292,6 +292,18 @@ describe('SlideShowManager', () => {
     expect(app.state.shown?.index).toBe(2) // through all of slide 1's animations to slide 2
   })
 
+  it('a Next that only ends a running animation leaves the label on its slide (#190)', async () => {
+    await goLive('b')
+    engine.runAnimation('b')
+    app.dispatch({ type: 'next' })
+    await flush()
+    expect(app.state.shown?.index).toBe(0)
+    app.dispatch({ type: 'next' })
+    await flush()
+    expect(app.state.shown?.index).toBe(1)
+    expect(engine.calls).toEqual(['next:b', 'next:b'])
+  })
+
   it('a move whose engine position arrives after the reply is not undone or repeated', async () => {
     await goLive('a')
     // lo-bridge replies first and reports the position afterwards.
@@ -323,9 +335,10 @@ describe('SlideShowManager', () => {
     const at = (): string => `${app.state.shown?.index}:${app.state.shown?.step}`
     const done = (): Promise<unknown> => vi.advanceTimersByTimeAsync(1000)
 
-    it('a jump while a resumed take is being built up', async () => {
+    it('a jump while the slide is being built up after a failure', async () => {
       engine.slowMoves(100)
       app.dispatch({ type: 'selectDeck', deckId: 'a' })
+      app.dispatch({ type: 'nativeFallback', deckId: 'a' })
       await flush()
       expect(at()).toBe('0:2')
       app.dispatch({ type: 'goto', index: 2 })
@@ -342,6 +355,78 @@ describe('SlideShowManager', () => {
       await done()
       expect(at()).toBe('2:1')
       expect(engine.calls).toEqual(['goto:a:2', 'next:a'])
+    })
+  })
+
+  describe('a take before the slide show is ready', () => {
+    const at = (): string =>
+      `${app.state.shown?.playback} ${app.state.shown?.index}:${app.state.shown?.step}`
+    const moves = (): string[] => engine.calls.filter((c) => /^(next|prev|goto):/.test(c))
+    const take = (index: number): void => {
+      engine.delayReady(500)
+      app.dispatch({ type: 'take', deckId: 'a', file: `a-${index}.png` })
+      expect(at()).toBe(`images ${index}:0`)
+    }
+    const handOver = (): Promise<unknown> => vi.advanceTimersByTimeAsync(600)
+
+    it('starts the first slide, so that Next plays its first animation', async () => {
+      take(0)
+      await handOver()
+      expect(at()).toBe('native 0:0')
+      app.dispatch({ type: 'next' })
+      await flush()
+      expect(at()).toBe('native 0:1')
+      expect(moves()).toEqual(['next:a'])
+    })
+
+    it('starts a later slide', async () => {
+      take(2)
+      await handOver()
+      expect(at()).toBe('native 2:0')
+      expect(moves()).toEqual(['goto:a:2'])
+    })
+
+    it('a Next during the hand-over is not lost', async () => {
+      engine.slowMoves(200)
+      take(2)
+      await handOver()
+      app.dispatch({ type: 'next' })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(at()).toBe('native 2:1')
+      expect(moves()).toEqual(['goto:a:2', 'next:a'])
+    })
+
+    it('keeps the finished slide after a Next, a Back or a jump', async () => {
+      take(0)
+      app.dispatch({ type: 'next' })
+      app.dispatch({ type: 'prev' })
+      await handOver()
+      expect(at()).toBe('native 0:2')
+      mgr.dispose()
+      setup()
+      take(0)
+      app.dispatch({ type: 'goto', index: 2 })
+      await handOver()
+      expect(at()).toBe('native 2:1')
+    })
+
+    it('keeps the finished slide when the slide show failed first', async () => {
+      take(0)
+      app.dispatch({ type: 'nativeFallback', deckId: 'a' })
+      await handOver()
+      expect(at()).toBe('native 0:2')
+    })
+
+    it('is captured once the show stands on the slide', async () => {
+      engine.slowMoves(200)
+      take(2)
+      await handOver()
+      let settled = false
+      void mgr.settled().then(() => (settled = true))
+      await flush()
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(settled).toBe(true)
     })
   })
 

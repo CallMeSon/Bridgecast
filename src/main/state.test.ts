@@ -1042,6 +1042,23 @@ describe('AppState web decks', () => {
       expect(app.dispatch({ type: 'next' }).index).toBe(1)
     })
 
+    it('marks a take while the engine is not ready, until the operator moves', async () => {
+      const lib = new Library(root)
+      const a = lib.createEvent('A')
+      const d = await addNative(lib, a.id)
+      const app = new AppState(lib, false, undefined, undefined, undefined, () => false)
+      expect(app.dispatch({ type: 'selectDeck', deckId: d }).shown?.fromStart).toBe(true)
+      // The same slide once more is no move; another slide is, and the way back too.
+      expect(app.dispatch({ type: 'goto', index: 0 }).shown?.fromStart).toBe(true)
+      expect(app.dispatch({ type: 'next' }).shown).not.toHaveProperty('fromStart')
+      expect(app.dispatch({ type: 'prev' }).shown).not.toHaveProperty('fromStart')
+      app.dispatch({ type: 'offAir' })
+      expect(app.dispatch({ type: 'selectDeck', deckId: d }).shown?.fromStart).toBe(true)
+      expect(app.dispatch({ type: 'nativeFallback', deckId: d }).shown).not.toHaveProperty(
+        'fromStart'
+      )
+    })
+
     it('resumeNative is refused while the engine is not ready', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')

@@ -153,7 +153,7 @@ export function CompactSlider({
                     'top-1/2 box-border size-4 rounded-full bg-slider-handle-bg shadow-sm ring-2 ring-inset',
                     muted ? 'ring-control' : 'ring-slider-handle-border',
                     isFocusVisible && !thumbDisabled
-                      ? 'outline-2 outline-offset-2 outline-focus-ring'
+                      ? 'focus-line outline-offset-2'
                       : 'outline-hidden',
                     thumbDisabled
                       ? 'cursor-not-allowed'

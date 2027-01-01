@@ -24,7 +24,7 @@ const root = path.resolve(__dirname, '../..')
 /** The parallel jobs of ci.yml (Electron) and tauri.yml (`--group=N`), balanced by run time. */
 export const GROUPS = {
   electron: [
-    ['smoke', 'network', 'native', 'preview', 'keep-awake'],
+    ['smoke', 'network', 'native', 'preview', 'keep-awake', 'focus'],
     ['web', 'web-bridge', 'close-on-air', 'slide-latency', 'zoom', 'web-snapshot', 'web-sound']
   ],
   tauri: [

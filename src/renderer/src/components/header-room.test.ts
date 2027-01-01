@@ -42,8 +42,8 @@ describe('fitHeader', () => {
     expect(room(600)).toEqual(['1 2', undefined])
   })
   it('lets the row scroll last, with no tab wider than half of it', () => {
-    expect(room(900)).toEqual(['1 2', '286px'])
-    expect(room(900, true)).toEqual(['1 2', '304px'])
+    expect(room(900)).toEqual(['1 2', '290px'])
+    expect(room(900, true)).toEqual(['1 2', '308px'])
   })
   it('does not count the All open events button as room taken', () => {
     expect(listOverflows(fake(430, { undefined: 400 }, true).list)).toBe(false)
