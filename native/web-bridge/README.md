@@ -57,6 +57,7 @@ Events:
 - `status {deckId, status: "loading"|"ready"|"error", message?}`
 - `crashed {deckId}`
 - `app {pid}` (the WebView2 browser process)
+- `loginFocus {focused}` (the login window gained or lost OS focus, so the background clicker pauses while typing)
 - `loginClosed {profile}` (the operator closed the login window; carries no URL, title or credential data)
 - `exited` (the helper is leaving)
 

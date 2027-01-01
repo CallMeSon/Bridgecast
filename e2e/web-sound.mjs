@@ -299,6 +299,19 @@ try {
     )
     that(lost, 'one sound block of the network window was lost on purpose')
     await check('the network sound goes on after a lost block', 0.025, 0.025)
+
+    // A login window in the same account stays silent in the room and in the network sound.
+    await own({ volume: 100, muted: true })
+    await app.setWebLoginUrl(url)
+    const loginHwnd = await win.evaluate(() => window.api.openWebAccountLogin('default'))
+    await check('the login window is silent in the room and on the network', 0, 0)
+    if (loginHwnd) {
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class WC { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'; [WC]::PostMessage([IntPtr][long]${loginHwnd}, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null`
+      ])
+    }
   }
 } finally {
   await app.close().catch(() => undefined)

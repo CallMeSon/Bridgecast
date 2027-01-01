@@ -13,7 +13,7 @@ namespace WebBridge
     /// Protocol (one JSON object per line, UTF-8, stderr diagnostics):
     ///   request {"id":N,"cmd":"open|openLogin|navigate|reload|back|forward|setZoom|resize|input|setMuted|signOut|close|ping", ...}
     ///   reply   {"id":N,"ok":true,...} | {"id":N,"ok":false,"code":"...","message":"..."}
-    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"loginClosed"|"exited", ...}
+    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"loginFocus"|"loginClosed"|"exited", ...}
     /// Threads: the reader thread answers `ping` by itself (a busy UI thread reads as a hang),
     /// every other command runs in order on the UI thread that hosts the WebView2 windows, except
     /// `snapshot`, which runs beside them.
@@ -322,6 +322,9 @@ namespace WebBridge
                     try { envs.Remove(Profiles.Folder(userData, p)); } catch { }
                 }
                 if (emit) Io.Event("loginClosed", new Dictionary<string, object> { { "profile", p } });
+            }, focused =>
+            {
+                Io.Event("loginFocus", new Dictionary<string, object> { { "focused", focused } });
             });
             loginWindow = win;
             return new Dictionary<string, object>

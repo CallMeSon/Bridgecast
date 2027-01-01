@@ -104,6 +104,8 @@ pub enum PageEvent {
     Exited,
     /// A new helper opened the page again: its window and pipe are new.
     Reopened(String),
+    /// The login window gained or lost OS focus (so the background clicker pauses while typing).
+    LoginFocus(bool),
     /// The operator closed the login window of this profile.
     LoginClosed(String),
 }
@@ -227,6 +229,11 @@ impl FakeEngine {
             zoom: 1.0,
             cursor: "default".into(),
         }));
+    }
+
+    #[cfg(test)]
+    pub fn emit_login_focus(&self, focused: bool) {
+        self.emit(PageEvent::LoginFocus(focused));
     }
 
     #[cfg(test)]

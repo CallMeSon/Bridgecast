@@ -175,6 +175,11 @@ impl Inner {
                     self.emit(PageEvent::Hung(d));
                 }
             }
+            Some("loginFocus") => {
+                if let Some(focused) = ev.get("focused").and_then(Value::as_bool) {
+                    self.emit(PageEvent::LoginFocus(focused));
+                }
+            }
             Some("loginClosed") => {
                 if let Some(profile) = ev.get("profile").and_then(Value::as_str) {
                     self.emit(PageEvent::LoginClosed(profile.to_string()));
@@ -439,6 +444,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     'openLogin' {
       Send @{ id = $r.id; ok = $true; windowId = '888'; reused = $false }
+      Send @{ event = 'loginFocus'; focused = $true }
+      Send @{ event = 'loginFocus'; focused = $false }
       Send @{ event = 'loginClosed'; profile = $r.profile }
     }
     'signOut' {
@@ -660,6 +667,14 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             })
             .unwrap();
         assert_eq!(win, "888");
+        assert_eq!(
+            r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
+            PageEvent::LoginFocus(true)
+        );
+        assert_eq!(
+            r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
+            PageEvent::LoginFocus(false)
+        );
         assert_eq!(
             r.events.recv_timeout(Duration::from_secs(5)).unwrap(),
             PageEvent::LoginClosed("work".into())

@@ -365,21 +365,18 @@ try {
   closeHwnd(hwndB)
   await until(() => !isWindowOpen(hwndB), 10_000)
 
-  // Add Account C (for locked-folder remove test & 3-account memory measurement).
-  const addedC = await win.evaluate(() => window.api.addWebAccount('Account C'))
-  const accC = addedC.account
-
   // Switch "In use" radio to Account A.
   await win.getByTestId(`web-account-radio-${accA.id}`).click()
   await waitForAnswer(win, async (id) => (await window.api.getSettings()).webAccount === id, accA.id)
   check(true, 'selecting Account A sets it as the account in use')
 
-  // Settings with 3+ accounts & menu screenshots (dark & light).
+  // Settings with 3 accounts (Main account, Account A, Account B) & menu screenshots (dark & light).
   await setTheme(win, 'Dark')
   await win.getByTestId('settings-web-accounts').scrollIntoViewIfNeeded()
   await shot(win, 'settings-3-dark.png')
   await win.getByTestId(`web-account-menu-${accA.id}`).click()
   await win.getByTestId(`web-account-rename-${accA.id}`).waitFor()
+  await sleep(250)
   await shot(win, 'menu-dark.png')
   await win.keyboard.press('Escape')
 
@@ -388,8 +385,13 @@ try {
   await shot(win, 'settings-3-light.png')
   await win.getByTestId(`web-account-menu-${accA.id}`).click()
   await win.getByTestId(`web-account-rename-${accA.id}`).waitFor()
+  await sleep(250)
   await shot(win, 'menu-light.png')
   await win.keyboard.press('Escape')
+
+  // Add Account C (for locked-folder remove test).
+  const addedC = await win.evaluate(() => window.api.addWebAccount('Account C'))
+  const accC = addedC.account
 
   await win.getByTestId('settings-close').click()
   await win.getByTestId('settings-dialog').waitFor({ state: 'detached' })
@@ -475,6 +477,20 @@ try {
     return (await app.getWebDebug())?.[deckA.id]?.status === 'ready'
   }, 60_000)
   await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deckA.id)
+
+  // While a page is on air and the login window has focus, the background clicker stays inactive
+  // so typing arrow or Page keys in the login window never steps the live slide.
+  await app.setWebLoginUrl(`${base}/login?who=alice&theme=dark`)
+  const loginFocusHwnd = await win.evaluate((id) => window.api.openWebAccountLogin(id), accA.id)
+  await sleep(600)
+  const clickerWhileLogin = await app.getClickerStatus()
+  check(
+    clickerWhileLogin.active === false,
+    'background clicker stays inactive while the login window has focus'
+  )
+  closeHwnd(loginFocusHwnd)
+  await until(() => !isWindowOpen(loginFocusHwnd), 10_000)
+
   const errOf = (fn, arg) =>
     win.evaluate(
       ([f, a]) =>
