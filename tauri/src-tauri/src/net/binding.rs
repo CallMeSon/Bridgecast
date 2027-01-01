@@ -41,6 +41,9 @@ pub enum LoadError {
 
 /// A soak sends tens of thousands of frames; the debug poll copies what is kept here.
 pub const KEPT_FRAMES: usize = 100;
+/// Audio blocks of 10 ms whose peak the fake keeps: a minute, so a test that runs late still finds
+/// the sound in it.
+pub const KEPT_PEAKS: usize = 6000;
 
 #[derive(Clone, Debug, Default)]
 pub struct FakeFrameInfo {
@@ -63,7 +66,7 @@ pub struct FakeStats {
     seen_content: bool,
     pub audio: u64,
     pub last_audio_len: usize,
-    /// Peak of each of the last `KEPT_FRAMES` audio blocks, about 1 s (e2e: the level sent).
+    /// Peak of each of the last `KEPT_PEAKS` audio blocks (e2e: the level sent).
     pub peaks: Vec<f32>,
     pub destroyed: bool,
     pub names: Vec<String>,
@@ -157,7 +160,7 @@ impl SenderBinding for FakeBinding {
             s.last_audio_len = a.data.len();
             s.peaks
                 .push(a.data.iter().fold(0.0, |peak, v| peak.max(v.abs())));
-            if s.peaks.len() > KEPT_FRAMES {
+            if s.peaks.len() > KEPT_PEAKS {
                 s.peaks.remove(0);
             }
         }
