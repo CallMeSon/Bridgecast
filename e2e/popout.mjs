@@ -479,16 +479,22 @@ try {
       () => win.getByTestId('view-chip').click(),
       () => win.keyboard.press('Escape')
     )
-    await blocked(
-      'Settings dialog',
-      () => win.getByRole('button', { name: 'Settings', exact: true }).click(),
-      async () => {
-        await win.keyboard.press('Escape')
-        await sleep(200)
-        if (await win.locator('.settings-dialog').count())
-          await win.locator('.settings-dialog').press('Escape')
-      }
-    )
+    // Settings is a page, not a dialog: a clicker key from the pop-out still reaches the show,
+    // no other console key does.
+    await win.getByRole('button', { name: 'Settings', exact: true }).click()
+    await win.getByTestId('settings-page').waitFor()
+    await pop.evaluate(() => window.focus())
+    const atSettings = await program()
+    await pop.keyboard.press('b')
+    await sleep(250)
+    check('Settings open in main: pop-out b toggles Black', (await program()).black !== atSettings.black)
+    await pop.keyboard.press('b')
+    await sleep(250)
+    await pop.keyboard.press('f')
+    await sleep(250)
+    check('Settings open in main: pop-out f does nothing', (await program()).frozen === atSettings.frozen)
+    await win.getByTestId('settings-back').click()
+    await sleep(300)
     const openLayoutDialog = async () => {
       await win.getByTestId('view-chip').click()
       await win.getByTestId('layout-save-as').click()

@@ -18,8 +18,7 @@ export interface SettingsRowProps {
 
 /**
  * Settings row matching the Settings board: label plus optional description on
- * the left, control on the right. Rows without a description centre the control
- * on one line, rows with one align it to the first line. The stacked layout is
+ * the left, control on the right, centred on the row. The stacked layout is
  * for narrow widths.
  */
 export function SettingsRow({
@@ -39,7 +38,7 @@ export function SettingsRow({
       aria-disabled={isDisabled || undefined}
       className={cx(
         'flex gap-4',
-        stacked ? 'flex-col items-stretch' : description ? 'items-start' : 'items-center',
+        stacked ? 'flex-col items-stretch' : 'items-center',
         !stacked && 'justify-between',
         isDisabled && 'opacity-50',
         className

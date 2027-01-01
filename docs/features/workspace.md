@@ -2,17 +2,23 @@
 
 # Workspace
 
-### F-039 Settings dialog
+### F-039 Settings page
 - Status: active
 - Area: operator / Settings
 - Acceptance:
   - AC-039.1 Given the operator window, when the gear in the header (aria-label "Settings") is
-    pressed, then the Settings dialog opens. [auto-blocked: #18]
-  - AC-039.2 Given the Settings dialog, then it shows Theme, Accent and Reduce motion, the clicker
-    controls, the sound controls and About; on Linux with the LibreOffice engine it also shows
-    Import, and when the web helper reports support it shows "Use Chrome for web pages". [none]
-  - AC-039.3 Given the dialog is open, when Escape is pressed, the scrim is clicked or Close is
-    pressed, then it closes and the focus returns to the gear. [auto-blocked: #18]
+    pressed, then the Settings page opens under the header on the part open last (Appearance the
+    first time after start), the gear is pressed (grey button, orange icon) and no event tab is
+    marked; the on-air mark and Off air stay. [auto-blocked: #18]
+  - AC-039.2 Given the Settings page, then a side menu lists the parts by group: App (Appearance,
+    Header buttons, Shortcuts and clicker), Show (Sound, PowerPoint files), Web (Web pages on
+    Linux with Chrome support, Website accounts), About (Updates and version). A part this
+    computer does not have is left out. The open part is marked; ArrowUp and ArrowDown move
+    through the menu. [auto-blocked: #18]
+  - AC-039.3 Given Settings is open, when "Back to app", the gear or Escape is pressed, then the
+    view from before returns and the focus goes to the gear. Escape clears a search first and
+    closes an open list or dialog first. Home, an event tab and New in the header work as always
+    and leave Settings. [auto-blocked: #18]
   - AC-039.4 Given the Theme segment, then its options are Auto, Light and Dark with the hint "Auto
     follows Windows."; with nothing saved Auto is chosen and the theme follows the OS light/dark
     setting live, while Light or Dark overrides it.
@@ -21,9 +27,9 @@
     once. [auto: smoke › "theme toggles to light"]
   - AC-039.6 Given Light was chosen, when the operator window reloads, then data-theme is still
     light. [auto: smoke › "theme persists after reload"]
-  - AC-039.7 Given the theme was changed and the dialog closed, when it is opened again, then the
+  - AC-039.7 Given the theme was changed and Settings closed, when it is opened again, then the
     Theme segment shows Light selected.
-    [auto: smoke › "Settings keep a changed value after the dialog is closed and opened again"]
+    [auto: smoke › "Settings keep a changed value after the page is closed and opened again"]
   - AC-039.8 Given the operator header, then it has no theme switch: Auto, Light and Dark are
     chosen only in Settings. [auto: smoke › "the header has no theme switch"]
   - AC-039.9 Given the Accent swatches, then there are six in the order Orange, Violet, Blue, Rose,
@@ -40,25 +46,24 @@
     selection moves circularly through the six swatches and the focus follows it. [none]
   - AC-039.14 Given the Reduce motion switch, when it is turned on, then data-reduce-motion is set
     on the root and the choice survives a reload; off removes it. [auto-blocked: #18]
-  - AC-039.15 Given a setting changed in the dialog (clicker keys, sound route, import format,
-    ...), then settings.json holds it and it is still there after a restart. [auto-blocked: #18]
+  - AC-039.15 Given a setting changed in Settings (clicker keys, sound route, import format,
+    header buttons, ...), then it counts at once, settings.json holds it and it is still there
+    after a restart. [auto-blocked: #18]
   - AC-039.16 Given settings.json is missing, corrupt or holds invalid fields, then the app starts
     without an error: each invalid field reads its default and unknown keys are dropped. [none]
-  - AC-039.17 Given a window only 640 px high, then the dialog stays inside it and the dialog body
-    scrolls. [auto-blocked: #18]
-  - AC-039.18 Given Tab inside the dialog, then the focus stays inside it and wraps.
+  - AC-039.17 Given a small window, then the page stays inside it and the open part scrolls.
     [auto-blocked: #18]
-  - AC-039.19 Given the About section, then it shows the app version and "From slide to screen,
+  - AC-039.19 Given Updates and version, then it shows the app version and "From slide to screen,
     live." [auto-blocked: #18]
-  - AC-039.20 Given Settings > About, when "Show the tour again" is pressed, then the first-run
+  - AC-039.20 Given Settings > Updates and version, when "Show the tour again" is pressed, then the first-run
     tour reopens. [auto-blocked: #20]
   - AC-039.21 Given both themes and Windows high contrast mode, then LIVE, FROZEN, BLACK, KV and
     NEXT stay readable by icon and word, not colour alone, and red appears only on on-air tallies
     and amber only on next.
     [manual: test-checklist › "Jendela operator yang didesain ulang (Windows)"]
   - AC-039.22 Given every screen of the app, then all user-facing text is English. [none]
-  - AC-039.23 (Windows) Given the Rust app on Windows, then Settings shows "Website accounts" in
-    the right column after "PowerPoint files" (hidden in the Electron app and on Linux), with an
+  - AC-039.23 (Windows) Given the Rust app on Windows, then Settings has the part "Website
+    accounts" (left out in the Electron app and on Linux), with an
     account dropdown for the account in use, "Log in…", a menu with Rename, Log out and Remove for
     the selected account, and "Add account" (up to 10 accounts). [none]
   - AC-039.24 Given any control of the app reached with the keyboard, then a 1.5 px line in the
@@ -66,19 +71,40 @@
     least 3:1 against what is beside it; destructive controls use the error ring, filled controls
     keep a 1 px gap inside it, link buttons and slider thumbs carry it outside. After a mouse press
     it stays off buttons; text fields show it always. [auto: focus › "every kind of control shows the focus line on its own edge"]
-- Code: src/renderer/src/components/SettingsDialog.tsx, src/renderer/src/components/AppearanceSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, src/renderer/src/appearance.ts, src/renderer/src/theme.ts, src/main/settings.ts, src/shared/settings.ts
+  - AC-039.25 Given text in the search field, then the rows of all parts whose part name, title or
+    description hold every word show under their part name and work there; a part name opens the
+    part, no menu entry is marked, and with no match the page says "No settings match" with
+    "Clear search". [auto-blocked: #18]
+  - AC-039.26 Given a window below 1024 px, then one select with the parts and the search stand
+    for the side menu. [auto-blocked: #18]
+  - AC-039.27 Given a show on air and Settings open, then the clicker keys still work for Next,
+    Previous and Black, and F, K, N and D do nothing. No key steps while typing or while a list,
+    menu or dialog is open; Space and Enter belong to the focused control, and arrows belong to
+    the side menu and the choices when they have the keyboard focus. Page keys always step. After
+    a mouse press the menu, the choices and the lists do not keep the focus. [auto-blocked: #18]
+  - AC-039.28 Given Settings opens, closes or changes part, then nothing changes on any output.
+    [auto-blocked: #18]
+- Code: src/renderer/src/components/SettingsPage.tsx, src/renderer/src/components/settings-parts.ts, src/renderer/src/components/settings-search.ts, src/renderer/src/components/settings-keys.ts, src/renderer/src/components/AppearanceSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, src/renderer/src/appearance.ts, src/renderer/src/theme.ts, src/main/settings.ts, src/shared/settings.ts
 - Tests:
   - e2e/focus.mjs
   - src/main/settings.test.ts
   - src/renderer/src/appearance.test.ts
+  - src/renderer/src/components/settings-search.test.ts
+  - src/renderer/src/components/settings-keys.test.ts
   - e2e/smoke.mjs › "theme persists after reload"
-  - e2e/smoke.mjs › "Settings keep a changed value after the dialog is closed and opened again"
+  - e2e/smoke.mjs › "Settings keep a changed value after the page is closed and opened again"
+  - e2e/settings.mjs › "the gear opens the last part again"
+  - e2e/settings.mjs › "search finds a setting of another part"
+  - e2e/settings.mjs › "Escape clears the search first"
+  - e2e/settings.mjs › "PageDown in Settings steps the show on air"
+  - e2e/settings.mjs › "opening and closing Settings leaves the air"
 - Manual: docs/test-checklist.md › "Jendela operator yang didesain ulang (Windows)"
 - Spec: docs/superpowers/specs/2026-12-03-ui-library-design.md
 - Changed:
   - 2026-10-30 default theme follows the OS; accent colour selectable
   - 2026-12-05 the header has no Light/Dark switch; the theme lives in Settings
   - 2027-01-01 (owner) one thin keyboard focus line on the control's own edge, the same for every control
+  - 2027-01-01 (owner) Settings is a page under the header with parts, a search and the clicker keys, not a dialog; the "Header buttons" menu is a part of it
 
 ### F-043 Dockable layout
 - Status: active
@@ -342,7 +368,7 @@
     localStorage and the tour never opens again on that machine. [auto-blocked: #20]
   - AC-046.7 Given an install with at least one event, then the tour never opens: it is marked
     done when the events load. [none]
-  - AC-046.8 Given Settings > About, when "Show the tour again" is pressed, then Settings closes,
+  - AC-046.8 Given Settings > Updates and version, when "Show the tour again" is pressed, then Settings closes,
     the tour opens again and the Decks panel is reopened for its spotlight. [auto-blocked: #20]
   - AC-046.9 Given the tour is open, then it owns the keys: Space, arrows, F, B, K and N do
     nothing to the Program, Escape ends the tour, and Enter advances a card unless a button has
@@ -368,7 +394,7 @@
 
 ### F-047 Auto-update
 - Status: windows-only
-- Area: operator / header, Settings > About
+- Area: operator / header, Settings > Updates and version
 - Acceptance:
   - AC-047.1 Given a packaged Windows build, a Linux AppImage or a Linux .deb install, then it
     checks for updates; a dev build, macOS, a Beta build or BRIDGECAST_NO_UPDATE_CHECK=1 checks
@@ -381,7 +407,7 @@
   - AC-047.4 Given a skipped version, then a scheduled check does not announce it; Check for
     updates in Settings clears the skip and brings it back. [auto-blocked: #21]
   - AC-047.5 Given an announced version, then the header chip reads "Update <version>" beside the
-    gear (below 1440 px it shows only its icon, with that text as its name), and the banner and Settings > About show the version and its release notes as plain
+    gear (below 1440 px it shows only its icon, with that text as its name), and the banner and Settings > Updates and version show the version and its release notes as plain
     heading, bullet and paragraph lines. [auto-blocked: #21]
   - AC-047.6 Given an announced version and nothing on air, then the download starts by itself;
     given something on air, then it waits and starts when the Program goes off air.
@@ -409,7 +435,7 @@
   - AC-047.15 Given the real update path (GitHub check, download, hash check, NSIS or AppImage
     install), then it is unverified on Windows; only the fake engine is tested.
     [manual: test-checklist › "Auto-update (Windows and Linux AppImage)"]
-  - AC-047.16 Given Settings > About, then the status lines are "Checking for updates…",
+  - AC-047.16 Given Settings > Updates and version, then the status lines are "Checking for updates…",
     "Bridgecast <v> is available.", "Downloading Bridgecast <v>… <n>%", "Bridgecast <v> is
     downloaded. It installs when you close Bridgecast.", "You're up to date." after a manual
     check, or the error message; the Check for updates button is disabled while checking or

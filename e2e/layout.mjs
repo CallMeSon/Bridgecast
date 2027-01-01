@@ -969,7 +969,7 @@ try {
     await win.getByTestId('transport').waitFor({ timeout: SHORT_WAIT })
 
     await win.click('button.gear')
-    await win.getByTestId('settings-dialog').waitFor({ timeout: SHORT_WAIT })
+    await win.getByTestId('settings-nav-shortcuts').click({ timeout: SHORT_WAIT })
     await win.getByTestId('settings-global-clicker').click()
     const disabledBtn = win.getByTestId('clicker-key-b')
     await win.waitForFunction(() =>

@@ -1,4 +1,5 @@
 import type { PptPlayer } from '../../../shared/settings'
+import type { SettingsRowData } from './settings-parts'
 import { Choice } from './ui-v2/bridgecast/settings-controls'
 
 const OPTIONS: readonly { value: PptPlayer; label: string }[] = [
@@ -12,7 +13,7 @@ const HINTS: Record<PptPlayer, string> = {
 }
 
 /** Which program plays PowerPoint files. It is read at start, so another choice asks for a restart. */
-export function PptPlayerChoice({
+export function pptPlayerRow({
   value,
   running,
   onChange
@@ -20,21 +21,26 @@ export function PptPlayerChoice({
   value: PptPlayer
   running: PptPlayer
   onChange(v: PptPlayer): void
-}): React.JSX.Element {
-  return (
-    <div className="flex flex-col gap-2" data-testid="ppt-player">
+}): SettingsRowData {
+  return {
+    id: 'ppt-player',
+    title: 'PowerPoint files',
+    description: HINTS[value],
+    // Always there, so that a screen reader hears the line appear.
+    status: (
+      <span className="empty:hidden" role="status">
+        {value !== running && 'Restart Bridgecast to use this.'}
+      </span>
+    ),
+    control: (
       <Choice<PptPlayer>
         label="PowerPoint files"
         value={value}
         options={OPTIONS}
         testId="ppt-player-seg"
         onChange={onChange}
-        className="w-full"
+        className="w-80"
       />
-      <p className="m-0 text-sm text-tertiary">{HINTS[value]}</p>
-      <p className="m-0 text-sm font-medium text-secondary empty:hidden" role="status">
-        {value !== running && 'Restart Bridgecast to use this.'}
-      </p>
-    </div>
-  )
+    )
+  }
 }

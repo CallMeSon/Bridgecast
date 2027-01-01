@@ -236,12 +236,23 @@ async function startApp() {
   return { app, win }
 }
 
+const settingsPart = (win, id) => win.getByTestId(`settings-nav-${id}`).click()
+
+/** Opens Settings on Website accounts. */
+async function openAccounts(win) {
+  await win.click('button.gear')
+  await settingsPart(win, 'accounts')
+}
+
+/** The theme is another part of Settings; ends back on Website accounts. */
 async function setTheme(win, mode) {
+  await settingsPart(win, 'appearance')
   await win.getByTestId('settings-theme').getByRole('tab', { name: mode }).click()
   await win.waitForFunction(
     (m) => document.documentElement.dataset.theme === m.toLowerCase(),
     mode
   )
+  await settingsPart(win, 'accounts')
   await sleep(200)
 }
 
@@ -287,7 +298,7 @@ try {
   await win.getByTestId('add-web-dialog').waitFor({ state: 'detached' })
 
   // 2. Settings with 1 account (dark & light screenshots).
-  await win.click('button.gear')
+  await openAccounts(win)
   await win.getByTestId('settings-web-accounts').waitFor()
   await win.getByTestId('settings-web-accounts').scrollIntoViewIfNeeded()
   check(
@@ -405,8 +416,8 @@ try {
   const addedC = await win.evaluate(() => window.api.addWebAccount('Account C'))
   const accC = addedC.account
 
-  await win.getByTestId('settings-close').click()
-  await win.getByTestId('settings-dialog').waitFor({ state: 'detached' })
+  await win.getByTestId('settings-back').click()
+  await win.getByTestId('settings-page').waitFor({ state: 'detached' })
 
   // 4. Add web page with Account select screenshots (light & dark).
   await win.getByTestId('add-web').first().click()
@@ -419,10 +430,10 @@ try {
   await win.keyboard.press('Escape')
   await win.getByTestId('add-web-dialog').waitFor({ state: 'detached' })
 
-  await win.click('button.gear')
+  await openAccounts(win)
   await setTheme(win, 'Dark')
-  await win.getByTestId('settings-close').click()
-  await win.getByTestId('settings-dialog').waitFor({ state: 'detached' })
+  await win.getByTestId('settings-back').click()
+  await win.getByTestId('settings-page').waitFor({ state: 'detached' })
 
   await win.getByTestId('add-web').first().click()
   await win.getByTestId('add-web-dialog').waitFor()

@@ -45,7 +45,7 @@ Specs: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md` (5.1 to 5.3) a
 | F-036 | Home | active | docs/features/events.md |
 | F-037 | New event and per-event outputs | active | docs/features/events.md |
 | F-038 | Deck menu, rename and order | active | docs/features/decks.md |
-| F-039 | Settings dialog | active | docs/features/workspace.md |
+| F-039 | Settings page | active | docs/features/workspace.md |
 | F-040 | Clicker keys in the background | active | docs/features/clicker.md |
 | F-041 | Exclusive clicker keys (Windows keyboard hook) | windows-only | docs/features/clicker.md |
 | F-042 | Clicker chip | active | docs/features/clicker.md |

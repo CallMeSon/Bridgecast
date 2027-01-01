@@ -19,7 +19,7 @@ interrupting a show.
 
 - **Check**: at start and every 6 hours. A failed check is silent (logged only).
 - **Announce**: a newer stable version shows its version and plain release notes in the
-  header chip, under the header, and in Settings → About ("What's new").
+  header chip, under the header, and in Settings → Updates and version ("What's new").
 - **Download**: by itself while nothing is on air. A version found during a show waits
   until Program is off air; the operator may still click Download during a show.
 - **Install**: when Bridgecast is closed with nothing on air. "Restart and install"

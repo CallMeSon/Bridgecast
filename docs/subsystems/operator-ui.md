@@ -15,7 +15,7 @@ tabs and Home, plus the keyboard and clicker that run a show. Visual rules are i
 | Decks          | `components/Library.tsx`, `DeckPanel.tsx`, `DeckSettings.tsx`, `SectionRow.tsx`                                                                                                   |
 | Home           | `components/Home.tsx`, `GettingStarted.tsx`, `src/renderer/src/home.ts`                                                                                                           |
 | Audio          | `components/AudioMixer.tsx`, `AudioMeter.tsx`, `MixerFader.tsx`, `VolumeSlider.tsx`                                                                                               |
-| Dialogs        | `components/SettingsDialog.tsx`, `NewEventDialog.tsx`, `AddWebDialog.tsx`, `LayoutDialog.tsx`, `EventCanvasDialog.tsx`, `AppTour.tsx`                                             |
+| Dialogs        | `components/NewEventDialog.tsx`, `AddWebDialog.tsx`, `LayoutDialog.tsx`, `EventCanvasDialog.tsx`, `AppTour.tsx`                                             |
 | Design system  | `components/ui/` (Base UI + Tailwind 4)                                                                                                                                           |
 | Styles         | `src/renderer/src/styles/`                                                                                                                                                        |
 
@@ -128,9 +128,12 @@ While a web page is live, Next/Prev go to the page; leaving it is deliberate: `D
 
 Rules:
 
-- Keys belong to the focused window. While a dialog is open (Settings, New event, a layout
-  dialog), show keys are ignored in every window, pop-outs included; the clicker still
+- Keys belong to the focused window. While a dialog is open (New event, a layout dialog),
+  show keys are ignored in every window, pop-outs included; the background clicker still
   steps.
+- On the Settings page the clicker keys keep working for Next, Previous and Black, in every
+  window (`settings-keys.ts`); a key the focused control uses stays with the control, and
+  after a mouse press the menu, choices and lists give up the focus.
 - The first-run tour owns the keys while it is open.
 - The clicker chip toggles the **background clicker**: with it on (default) and something
   on air, the chosen clicker keys drive the Program while another app has focus. On
@@ -145,12 +148,16 @@ PageUp/Left/Up = Prev; B/./F5/Esc = Black, off by default).
 
 ## Settings and appearance
 
-`SettingsDialog` (gear in the header) has: **Appearance** (Theme Auto/Light/Dark, Accent
-presets + custom, Reduce motion), **Import** (PowerPoint import format on Linux),
-**Clicker**, the Chrome-for-web-pages switch (Linux), **Sound**
-(device, Monitor device, Sound to), and **About** (version, update status and release
-notes, Show the tour again). Close by button, scrim click or Escape; focus returns to the
-gear.
+The gear in the header opens `SettingsPage`, a page under the header; the console stays
+mounted and hidden behind it. Parts, in a side menu (a select below 1024 px): **Appearance**
+(Theme Auto/Light/Dark, Panel style, Accent presets + custom, Reduce motion), **Header
+buttons**, **Shortcuts and clicker**, **Sound** (device, Monitor device, Sound to),
+**PowerPoint files** (player in the Rust app, import format on Linux), **Web pages**
+(Chrome for web pages, Linux), **Website accounts** (Rust app on Windows) and **Updates and
+version** (version, update status and release notes, Show the tour again). `settings-parts.ts`
+lists the parts; each section file gives its rows as data, so the search
+(`settings-search.ts`) reads the same rows the page draws. "Back to app", the gear again and
+Escape go back; Escape clears the search first.
 
 Theme and accent are applied before first paint (`theme.ts`, `appearance.ts`); the default
 theme follows the OS.
@@ -159,7 +166,7 @@ theme follows the OS.
 
 With no events yet and the tour not done on this machine, three cards explain the app,
 then three spotlights point at New event, Add files and the Add web page dialog. Skip or
-Escape ends it; Settings → About → Show the tour again replays it.
+Escape ends it; Settings → Updates and version → Show the tour again replays it.
 
 ## Tests
 

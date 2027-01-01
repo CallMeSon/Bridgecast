@@ -32,8 +32,9 @@ type NameModal = { kind: 'add' } | { kind: 'rename'; account: WebAccount }
 type ConfirmModal = { kind: 'logout' | 'remove'; account: WebAccount }
 
 /**
- * Settings > Website accounts (Rust app on Windows): named WebView2 profiles so the operator logs
- * in once in Settings and every web page added afterwards reuses that account.
+ * Settings > Website accounts (Rust app on Windows), the control of its one row: named WebView2
+ * profiles so the operator logs in once in Settings and every web page added afterwards reuses
+ * that account.
  */
 export function WebAccountsSection({
   accounts,
@@ -161,24 +162,11 @@ export function WebAccountsSection({
   const nameDirty = nameValue !== nameInitial
 
   return (
-    <section
-      className="flex flex-col gap-4"
-      aria-labelledby="set-web-accounts"
-      data-testid="settings-web-accounts"
-    >
-      <div className="flex flex-col gap-1">
-        <h3 id="set-web-accounts" className="m-0 text-md font-semibold text-primary">
-          Website accounts
-        </h3>
-        <p className="m-0 text-sm text-tertiary">
-          Web pages you add open logged in with the account in use.
-        </p>
-      </div>
-
+    <div className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="w-50">
           <SelectField
-            aria-labelledby="set-web-accounts"
+            aria-labelledby="set-account"
             value={active.id}
             options={accounts.map((a) => ({ value: a.id, label: a.name }))}
             disabled={busy !== null}
@@ -242,7 +230,7 @@ export function WebAccountsSection({
         </Dropdown.Root>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button
           size="sm"
           color="secondary"
@@ -377,6 +365,6 @@ export function WebAccountsSection({
           onConfirm={() => void runConfirm()}
         />
       )}
-    </section>
+    </div>
   )
 }

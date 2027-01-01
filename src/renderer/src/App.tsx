@@ -20,7 +20,9 @@ import { CanvasToastHost } from './components/CanvasToastHost'
 import { Home } from './components/Home'
 import { useDensity } from './use-density'
 import { closeTab, keepAirTab, openTab } from './open-tabs'
-import { SettingsDialog } from './components/SettingsDialog'
+import { SettingsPage } from './components/SettingsPage'
+import { overlayOpen, settingsStep } from './components/settings-keys'
+import type { PartId } from './components/settings-parts'
 import { NewEventDialog } from './components/NewEventDialog'
 import type { ImportRow } from './components/Library'
 import { DropOverlay } from './components/DropOverlay'
@@ -170,7 +172,7 @@ function App({
   const [eventId, setEventId] = useState<string | null>(null)
   // Open event tabs (this run only) and what the main area shows. Home opens first, alone.
   const [openIds, setOpenIds] = useState<string[]>([])
-  const [view, setView] = useState<'console' | 'home'>(skipHome ? 'console' : 'home')
+  const [view, setView] = useState<'console' | 'home' | 'settings'>(skipHome ? 'console' : 'home')
   const tabsLoaded = useRef(false)
   const viewRef = useRef(view)
   useEffect(() => {
@@ -188,7 +190,9 @@ function App({
   const [customHex, setCustomHex] = useState(() => loadCustomAccent() ?? DEFAULT_ACCENT_HEX)
   const [panelStyle, setPanelStyle] = useState<PanelStyle>(loadPanelStyle)
   const [reduceMotion, setReduceMotion] = useState(loadReduceMotion)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // Settings remembers where the operator was, and the part that was open last.
+  const beforeSettings = useRef<'console' | 'home'>('console')
+  const [settingsPart, setSettingsPart] = useState<PartId>('appearance')
   // Update state is owned here and passed to the chip, banner and About. The banner is
   // hidden in memory for one version by Later; the chip stays for that version.
   const [update, setUpdate] = useState<UpdateStatus>(UNSUPPORTED_UPDATE_STATUS)
@@ -517,11 +521,23 @@ function App({
     markTourDone(localStorage)
     setTourOpen(false)
   }, [])
-  // Settings > About: show the tour again (its state is kept, the Program is untouched).
-  const replayTour = useCallback(() => {
-    setSettingsOpen(false)
-    setTourOpen(true)
+  // Back to app, Escape and the gear again: where the operator was, with the focus on the gear.
+  const leaveSettings = useCallback(() => {
+    setView(beforeSettings.current)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('button.gear')?.focus())
   }, [])
+  const toggleSettings = useCallback(() => {
+    const from = viewRef.current
+    if (from === 'settings') return leaveSettings()
+    beforeSettings.current = from
+    setView('settings')
+  }, [leaveSettings])
+
+  // Updates and version: show the tour again (its state is kept, the Program is untouched).
+  const replayTour = useCallback(() => {
+    leaveSettings()
+    setTourOpen(true)
+  }, [leaveSettings])
 
   // Keyboard shortcuts (ignored while typing in an input).
   useEffect(() => {
@@ -537,6 +553,14 @@ function App({
       if (viewRef.current === 'home') return
       // The first-run tour owns the keys while it is open (nothing reaches the Program).
       if (tourRef.current) return
+      // Settings: the clicker keeps stepping the show, no other console key.
+      if (viewRef.current === 'settings') {
+        const step = overlayOpen(doc) ? null : settingsStep(e)
+        if (!step) return
+        e.preventDefault()
+        act(e.key, step)
+        return
+      }
       // Interact on the monitor takes the keys for the live page: no shortcut fires meanwhile.
       if (keysClaimed()) return
       // A focused update button must not fire on a clicker press: Space stays Program's
@@ -691,6 +715,8 @@ function App({
   }, [events, openIds, selectEvent])
 
   const openNewEvent = useCallback(() => {
+    // New in the header leaves Settings.
+    if (viewRef.current === 'settings') setView(beforeSettings.current)
     newEventOpener.current = document.activeElement as HTMLElement | null
     setNewEventOpen(true)
   }, [])
@@ -1810,7 +1836,7 @@ function App({
         output={output}
         airName={events.find((e) => e.id === program.airEvent)?.name ?? ''}
         onOffAir={() => dispatch({ type: 'offAir' })}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onSettings={toggleSettings}
         viewMenu={{
           open: dockPanels,
           onTogglePanel: (id, on) =>
@@ -1839,51 +1865,6 @@ function App({
       )}
       {tourOpen && <AppTour onFinish={finishTour} />}
       <CloseOnAirDialog eventName={events.find((e) => e.id === program.airEvent)?.name ?? ''} />
-      <SettingsDialog
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onReplayTour={replayTour}
-        theme={theme}
-        themePref={themePref}
-        onThemePref={chooseThemePref}
-        accent={accent}
-        onAccent={chooseAccent}
-        customHex={customHex}
-        onCustomHex={chooseCustom}
-        panelStyle={panelStyle}
-        onPanelStyle={choosePanelStyle}
-        reduceMotion={reduceMotion}
-        onReduceMotion={chooseReduceMotion}
-        audio={outputAudio}
-        importFormat={
-          slideshow.status.engine === 'libreoffice'
-            ? { value: importFormat, onChange: changeImportFormat }
-            : undefined
-        }
-        pptPlayer={
-          api.setPptPlayer && {
-            value: pptPlayer,
-            running: runningPptPlayer,
-            onChange: changePptPlayer
-          }
-        }
-        webAccounts={
-          webAccountsSupported
-            ? {
-                accounts: webAccounts,
-                activeId: webAccount,
-                onSelect: selectWebAccount,
-                onAdd: addWebAccount,
-                onRename: renameWebAccount,
-                onOpenLogin: openWebAccountLogin,
-                onSignOut: signOutWebAccount,
-                onRemove: removeWebAccount
-              }
-            : undefined
-        }
-        update={update}
-        updateNotes={updateNotes}
-      />
       {restartAsk && (
         <AskDialog
           open
@@ -1916,7 +1897,56 @@ function App({
           onDelete={deleteEvent}
         />
       )}
-      {/* Stays mounted under Home (hidden by CSS): nothing in the dock is lost or reset. */}
+      {view === 'settings' && (
+        <SettingsPage
+          part={settingsPart}
+          onPart={setSettingsPart}
+          onBack={leaveSettings}
+          out={output}
+          onReplayTour={replayTour}
+          theme={theme}
+          themePref={themePref}
+          onThemePref={chooseThemePref}
+          accent={accent}
+          onAccent={chooseAccent}
+          customHex={customHex}
+          onCustomHex={chooseCustom}
+          panelStyle={panelStyle}
+          onPanelStyle={choosePanelStyle}
+          reduceMotion={reduceMotion}
+          onReduceMotion={chooseReduceMotion}
+          audio={outputAudio}
+          importFormat={
+            slideshow.status.engine === 'libreoffice'
+              ? { value: importFormat, onChange: changeImportFormat }
+              : undefined
+          }
+          pptPlayer={
+            api.setPptPlayer && {
+              value: pptPlayer,
+              running: runningPptPlayer,
+              onChange: changePptPlayer
+            }
+          }
+          webAccounts={
+            webAccountsSupported
+              ? {
+                  accounts: webAccounts,
+                  activeId: webAccount,
+                  onSelect: selectWebAccount,
+                  onAdd: addWebAccount,
+                  onRename: renameWebAccount,
+                  onOpenLogin: openWebAccountLogin,
+                  onSignOut: signOutWebAccount,
+                  onRemove: removeWebAccount
+                }
+              : undefined
+          }
+          update={update}
+          updateNotes={updateNotes}
+        />
+      )}
+      {/* Stays mounted under Home and Settings (hidden by CSS): nothing in the dock is lost. */}
       <main>
         <ConsoleContext.Provider value={consoleProps}>
           <DockArea handleRef={dockRef} onOpenPanels={setDockPanels} onNotice={announce} />

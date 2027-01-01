@@ -48,7 +48,7 @@ type NativeHandlers = Partial<{
 }>
 
 export interface DialogContentProps {
-  /** `lg`: the two-column Settings width. */
+  /** `lg`: the wide width (New event). */
   size?: 'default' | 'lg'
   className?: string
   children: ReactNode

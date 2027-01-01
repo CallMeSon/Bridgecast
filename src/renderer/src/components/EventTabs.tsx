@@ -19,7 +19,7 @@ interface Props {
   /** Open tab ids, in order. */
   ids: string[]
   current: string | null
-  view: 'console' | 'home'
+  view: 'console' | 'home' | 'settings'
   /** The event the output belongs to. */
   airEvent: string | null
   /** What the output shows; the air event's tab carries its mark unless this is idle. */

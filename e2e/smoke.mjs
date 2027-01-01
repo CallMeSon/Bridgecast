@@ -3733,23 +3733,26 @@ try {
     (await win.evaluate(() => document.documentElement.dataset.theme)) === 'light',
     'theme persists after reload'
   )
-  // Settings keep what was saved: the dialog opens again with the same theme selected.
+  // Settings keep what was saved: the page opens again with the same theme selected.
   await win.click('button.gear')
   await win.locator('[data-testid=settings-theme]').waitFor()
   check(
     (await win.locator('[data-testid=settings-theme] [aria-selected=true]').textContent()) ===
       'Light',
-    'Settings keep a changed value after the dialog is closed and opened again'
+    'Settings keep a changed value after the page is closed and opened again'
   )
   // Only the Tauri app has the Bridgecast player (settings.mjs covers its part).
   if (getBackend() === 'electron') {
+    // Linux has this part for its own import format.
+    const files = win.getByTestId('settings-nav-powerpoint')
+    if (await files.count()) await files.click()
     check(
       (await win.locator('[data-testid=settings-ppt]').count()) === 0,
       'Electron Settings have no PowerPoint files part'
     )
   }
   await win.keyboard.press('Escape')
-  await win.locator('[data-testid=settings-theme]').waitFor({ state: 'detached' })
+  await win.locator('[data-testid=settings-page]').waitFor({ state: 'detached' })
 
   // Transport bar: every show control is visible under the monitor.
   {

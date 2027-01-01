@@ -7,7 +7,6 @@ import type { Tally } from '../model'
 import { ClickerChip } from './ClickerChip'
 import { ViewMenu, type ViewMenuProps } from './ViewMenu'
 import { HeaderOutput } from './HeaderOutput'
-import { HeaderButtonsMenu } from './HeaderButtonsMenu'
 import { OffAirButton } from './OffAirButton'
 import { fitHeader } from './header-room'
 import { useMedia } from './use-media'
@@ -24,7 +23,7 @@ interface Props {
   events: EventMeta[]
   eventId: string | null
   openIds: string[]
-  view: 'console' | 'home'
+  view: 'console' | 'home' | 'settings'
   airEvent: string | null
   airState: Tally
   onSelectEvent(eventId: string): void
@@ -38,7 +37,8 @@ interface Props {
   airName: string
   /** Takes the show off air; asked for first by the header's Off air button. */
   onOffAir(): void
-  onOpenSettings?(): void
+  /** The gear: opens Settings, and goes back from it. */
+  onSettings(): void
   /** The update chip, shown beside Settings only when a newer version was announced. */
   updateChip?: { label: string } | null
   /** Reopens the update popover after it was closed with Later. */
@@ -54,11 +54,12 @@ interface Props {
 /**
  * The operator header, built from UI v2 parts: brand lockup, Home, the open-event
  * tabs, and the right-side chips (Clicker, View, HDMI/OMT/NDI/Sound/Canvas, Off air,
- * update, Settings). It keeps every data hook the e2e suites use.
+ * update, Settings). Settings keeps the console's chips. It keeps every data hook the e2e suites use.
  */
 export function AppHeader(p: Props): React.JSX.Element {
   const header = useRef<HTMLElement>(null)
   const smallUpdate = useMedia('(max-width: 1439px)')
+  const chips = p.view !== 'home'
   // The tab names get their room before paint: after every change of what the header shows,
   // and when the window's width changes. Layout effects, so this runs before EventTabs
   // measures its list.
@@ -93,22 +94,19 @@ export function AppHeader(p: Props): React.JSX.Element {
       />
       <div className="ml-auto flex flex-none items-center gap-1">
         {/* Home shows only the update chip and Settings. */}
-        {p.view === 'console' && !p.output.headerHidden.includes('clicker') && <ClickerChip />}
-        {p.view === 'console' && <ViewMenu {...p.viewMenu} />}
-        {p.view === 'console' && (
-          <>
-            <HeaderOutput
-              program={p.program}
-              event={p.events.find((e) => e.id === p.eventId)}
-              onEventUpdated={p.onEventUpdated}
-              out={p.output}
-              density={p.density}
-            />
-            <HeaderButtonsMenu out={p.output} />
-          </>
+        {chips && !p.output.headerHidden.includes('clicker') && <ClickerChip />}
+        {chips && <ViewMenu {...p.viewMenu} />}
+        {chips && (
+          <HeaderOutput
+            program={p.program}
+            event={p.events.find((e) => e.id === p.eventId)}
+            onEventUpdated={p.onEventUpdated}
+            out={p.output}
+            density={p.density}
+          />
         )}
-        {/* Console only: Home has its own Off air in the on-air banner. */}
-        {p.view === 'console' && p.airState !== 'idle' && (
+        {/* Not on Home: it has its own Off air in the on-air banner. */}
+        {chips && p.airState !== 'idle' && (
           <>
             <span className="hsep" aria-hidden="true" />
             <OffAirButton
@@ -142,11 +140,10 @@ export function AppHeader(p: Props): React.JSX.Element {
           tooltipPlacement="bottom"
           iconLeading={Settings01}
           aria-label="Settings"
-          aria-haspopup="dialog"
+          aria-pressed={p.view === 'settings'}
           className={cx(HEADER_ICON, 'gear hover:bg-secondary_hover')}
-          isDisabled={!p.onOpenSettings}
           onPressStart={headerPressStart}
-          onPress={headerPress(() => p.onOpenSettings?.())}
+          onPress={headerPress(() => p.onSettings())}
         />
       </div>
       {p.children}
