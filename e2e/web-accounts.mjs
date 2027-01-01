@@ -12,6 +12,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
 import { launchApp, skipIfQuiet, waitForAnswer } from './driver/index.mjs'
+import { selectOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const helper = path.join(root, 'native/web-bridge/bin/Release/net48/web-bridge.exe')
@@ -365,26 +366,37 @@ try {
   closeHwnd(hwndB)
   await until(() => !isWindowOpen(hwndB), 10_000)
 
-  // Switch "In use" radio to Account A.
-  await win.getByTestId(`web-account-radio-${accA.id}`).click()
+  // Switch active account to Account A via the dropdown.
+  const accountSelect = win.getByTestId('web-account-select')
+  await selectOption(accountSelect, accA.id)
   await waitForAnswer(win, async (id) => (await window.api.getSettings()).webAccount === id, accA.id)
   check(true, 'selecting Account A sets it as the account in use')
 
-  // Settings with 3 accounts (Main account, Account A, Account B) & menu screenshots (dark & light).
+  // Settings with 3 accounts (dropdown open showing all 3) & menu screenshots (dark & light).
   await setTheme(win, 'Dark')
   await win.getByTestId('settings-web-accounts').scrollIntoViewIfNeeded()
+  await accountSelect.locator('button').click()
+  await win.locator('[role=listbox]').waitFor({ state: 'visible' })
+  await sleep(250)
   await shot(win, 'settings-3-dark.png')
-  await win.getByTestId(`web-account-menu-${accA.id}`).click()
-  await win.getByTestId(`web-account-rename-${accA.id}`).waitFor()
+  await win.locator('[role=listbox] [data-slot=select-item]').first().press('Escape')
+  await win.locator('[role=listbox]').waitFor({ state: 'detached' })
+  await win.getByTestId('web-account-menu').click()
+  await win.getByTestId('web-account-rename').waitFor()
   await sleep(250)
   await shot(win, 'menu-dark.png')
   await win.keyboard.press('Escape')
 
   await setTheme(win, 'Light')
   await win.getByTestId('settings-web-accounts').scrollIntoViewIfNeeded()
+  await accountSelect.locator('button').click()
+  await win.locator('[role=listbox]').waitFor({ state: 'visible' })
+  await sleep(250)
   await shot(win, 'settings-3-light.png')
-  await win.getByTestId(`web-account-menu-${accA.id}`).click()
-  await win.getByTestId(`web-account-rename-${accA.id}`).waitFor()
+  await win.locator('[role=listbox] [data-slot=select-item]').first().press('Escape')
+  await win.locator('[role=listbox]').waitFor({ state: 'detached' })
+  await win.getByTestId('web-account-menu').click()
+  await win.getByTestId('web-account-rename').waitFor()
   await sleep(250)
   await shot(win, 'menu-light.png')
   await win.keyboard.press('Escape')

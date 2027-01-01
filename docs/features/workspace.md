@@ -58,9 +58,9 @@
     [manual: test-checklist › "Jendela operator yang didesain ulang (Windows)"]
   - AC-039.22 Given every screen of the app, then all user-facing text is English. [none]
   - AC-039.23 (Windows) Given the Rust app on Windows, then Settings shows "Website accounts" in
-    the right column after "PowerPoint files" (hidden in the Electron app and on Linux), with one
-    row per account, "In use" on the chosen radio, "Log in…", a menu with Rename, Log out and
-    Remove, and "Add account" (up to 10 accounts). [none]
+    the right column after "PowerPoint files" (hidden in the Electron app and on Linux), with an
+    account dropdown for the account in use, "Log in…", a menu with Rename, Log out and Remove for
+    the selected account, and "Add account" (up to 10 accounts). [none]
 - Code: src/renderer/src/components/SettingsDialog.tsx, src/renderer/src/components/AppearanceSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, src/renderer/src/appearance.ts, src/renderer/src/theme.ts, src/main/settings.ts, src/shared/settings.ts
 - Tests:
   - src/main/settings.test.ts

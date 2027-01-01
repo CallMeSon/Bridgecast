@@ -9,15 +9,13 @@ import {
 import { errorMessage } from '../model'
 import { AlertCircle, DotsVertical, Edit02, LogOut01, Plus, Trash01 } from './icons'
 import { AskDialog } from './AskDialog'
-import { Badge } from './ui-v2/base/badges/badges'
 import { Button } from './ui-v2/base/buttons/button'
 import { Dropdown } from './ui-v2/base/dropdown/dropdown'
-import { RadioButton, RadioGroup } from './ui-v2/base/radio-buttons/radio-buttons'
 import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
 import { FieldInput } from './ui-v2/bridgecast/field-input'
 import { DropdownDestructiveItem } from './ui-v2/dropdown-destructive-item'
 import { Alert } from './ui-v2/patterns/alert'
-import { SettingsRow } from './ui-v2/patterns/settings-row'
+import { SelectField } from './ui-v2/patterns/select-field'
 
 export interface WebAccountsSectionProps {
   accounts: readonly WebAccount[]
@@ -156,6 +154,9 @@ export function WebAccountsSection({
         : null
 
   const atLimit = accounts.length >= MAX_WEB_ACCOUNTS
+  const active = accounts.find((a) => a.id === activeId) ?? accounts[0]
+  const isDefault = active.id === DEFAULT_WEB_ACCOUNT_ID
+  const opening = busy === `login:${active.id}`
   const nameInitial = nameModal?.kind === 'rename' ? nameModal.account.name : ''
   const nameDirty = nameValue !== nameInitial
 
@@ -174,100 +175,72 @@ export function WebAccountsSection({
         </p>
       </div>
 
-      <RadioGroup
-        aria-labelledby="set-web-accounts"
-        value={activeId}
-        onChange={(v) => void chooseActive(v)}
-        isDisabled={busy !== null}
-        className="gap-3"
-      >
-        {accounts.map((acc) => {
-          const isActive = acc.id === activeId
-          const isDefault = acc.id === DEFAULT_WEB_ACCOUNT_ID
-          const opening = busy === `login:${acc.id}`
-          return (
-            <SettingsRow
-              key={acc.id}
-              label={
-                <RadioButton
-                  value={acc.id}
-                  data-testid={`web-account-radio-${acc.id}`}
-                  label={
-                    <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="truncate text-primary">{acc.name}</span>
-                      {isActive && (
-                        <Badge
-                          type="pill-color"
-                          size="sm"
-                          color="brand"
-                          data-testid="web-account-in-use"
-                        >
-                          In use
-                        </Badge>
-                      )}
-                    </span>
-                  }
-                />
-              }
-            >
-              <Button
-                size="sm"
-                color="secondary"
-                isDisabled={busy !== null}
-                onPress={() => void openLogin(acc)}
-                data-testid={`web-account-login-${acc.id}`}
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <SelectField
+            aria-labelledby="set-web-accounts"
+            value={active.id}
+            options={accounts.map((a) => ({ value: a.id, label: a.name }))}
+            disabled={busy !== null}
+            data-testid="web-account-select"
+            onValueChange={(v) => void chooseActive(v)}
+          />
+        </div>
+        <Button
+          size="sm"
+          color="secondary"
+          isDisabled={busy !== null}
+          onPress={() => void openLogin(active)}
+          data-testid="web-account-login"
+        >
+          {opening ? 'Opening…' : 'Log in…'}
+        </Button>
+        <Dropdown.Root>
+          <Button
+            size="sm"
+            color="tertiary"
+            iconLeading={DotsVertical}
+            aria-label={`More actions for ${active.name}`}
+            isDisabled={busy !== null}
+            data-testid="web-account-menu"
+          />
+          <Dropdown.Popover placement="bottom end">
+            <Dropdown.Menu aria-label={active.name}>
+              <Dropdown.Item
+                id="rename"
+                icon={Edit02}
+                onAction={() => openRename(active)}
+                data-testid="web-account-rename"
               >
-                {opening ? 'Opening…' : 'Log in…'}
-              </Button>
-              <Dropdown.Root>
-                <Button
-                  size="sm"
-                  color="tertiary"
-                  iconLeading={DotsVertical}
-                  aria-label={`More actions for ${acc.name}`}
-                  isDisabled={busy !== null}
-                  data-testid={`web-account-menu-${acc.id}`}
-                />
-                <Dropdown.Popover placement="bottom end">
-                  <Dropdown.Menu aria-label={acc.name}>
-                    <Dropdown.Item
-                      id="rename"
-                      icon={Edit02}
-                      onAction={() => openRename(acc)}
-                      data-testid={`web-account-rename-${acc.id}`}
-                    >
-                      Rename
-                    </Dropdown.Item>
-                    <Dropdown.Item
-                      id="logout"
-                      icon={LogOut01}
-                      onAction={() => {
-                        setError(null)
-                        setConfirm({ kind: 'logout', account: acc })
-                      }}
-                      data-testid={`web-account-logout-${acc.id}`}
-                    >
-                      Log out
-                    </Dropdown.Item>
-                    <Dropdown.Separator />
-                    <DropdownDestructiveItem
-                      id="remove"
-                      label="Remove"
-                      icon={Trash01}
-                      isDisabled={isDefault}
-                      onAction={() => {
-                        setError(null)
-                        setConfirm({ kind: 'remove', account: acc })
-                      }}
-                      data-testid={`web-account-remove-${acc.id}`}
-                    />
-                  </Dropdown.Menu>
-                </Dropdown.Popover>
-              </Dropdown.Root>
-            </SettingsRow>
-          )
-        })}
-      </RadioGroup>
+                Rename
+              </Dropdown.Item>
+              <Dropdown.Item
+                id="logout"
+                icon={LogOut01}
+                onAction={() => {
+                  setError(null)
+                  setConfirm({ kind: 'logout', account: active })
+                }}
+                data-testid="web-account-logout"
+              >
+                Log out
+              </Dropdown.Item>
+              <Dropdown.Separator />
+              <DropdownDestructiveItem
+                id="remove"
+                label="Remove"
+                icon={Trash01}
+                isDisabled={isDefault}
+                onAction={() => {
+                  setError(null)
+                  setConfirm({ kind: 'remove', account: active })
+                }}
+                data-testid="web-account-remove"
+              />
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown.Root>
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
