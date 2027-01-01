@@ -24,8 +24,8 @@ use cover::{Covers, SlideTimeline};
 use deckcraft_fonts::FontDb;
 use deckcraft_model::{AnimClass, Presentation, ShapeId, resolve};
 
-pub use media::{Press, Sound};
 pub use inspect::{DeckReport, FontUsage, OperatorNotice, SlideSummary, UnsupportedItem};
+pub use media::{Press, Sound};
 pub use model3d::GpuInfo;
 pub use render::FrameImage;
 

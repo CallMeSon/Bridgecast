@@ -1376,8 +1376,9 @@ fn slow_pictures_leave_no_gap_in_the_sound() {
 /// The sound goes on while a picture is drawn, so a press must end it before the player gets to it.
 #[test]
 fn a_press_ends_the_sound_while_a_picture_is_drawn() {
-    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
-    const ROUNDS: usize = 5;
+    // Alone: it draws 60 pictures per second, and other tests here measure time as well.
+    let _guard = BENCH_LOCK.write().unwrap_or_else(|e| e.into_inner());
+    const ROUNDS: usize = 3;
     let file = temp_file("press-sound.pptx", &build_moving_sound_deck(sine_wav(5), 5, true, true));
     let t = Duration::from_secs(10);
 

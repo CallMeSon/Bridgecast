@@ -87,7 +87,7 @@ struct Cue {
 }
 
 /// A press, as the operator sends it.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub enum Press {
     Next,
     Back,

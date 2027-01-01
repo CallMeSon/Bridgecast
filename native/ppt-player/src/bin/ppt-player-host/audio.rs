@@ -545,8 +545,6 @@ mod platform {
                             unsafe {
                                 CancelIoEx(pipe.0, &mut ov);
                                 GetOverlappedResult(pipe.0, &mut ov, &mut written, 1);
-                            }
-                            unsafe {
                                 DisconnectNamedPipe(pipe.0);
                             }
                             break 'outer;
