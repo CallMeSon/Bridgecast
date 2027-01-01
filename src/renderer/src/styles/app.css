@@ -727,7 +727,6 @@ button.clicker-chip[data-state='taken']:hover {
 .gear[aria-pressed='true'],
 .gear[aria-pressed='true']:hover:not(:disabled) {
   background: var(--color-bg-quaternary);
-  color: var(--color-fg-brand-primary);
 }
 /* Update chip: 24px, soft accent fill and accent ink, beside the settings gear. */
 .update-chip {

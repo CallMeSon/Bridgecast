@@ -51,11 +51,15 @@ export function useSoundCards(audio: AudioSettings | null): SettingsCard[] {
 
   if (!audio) {
     return [
-      { testId: 'settings-sound', rows: [], note: (
-        <p className="m-0" role="status">
-          Loading sound settings.
-        </p>
-      ) }
+      {
+        testId: 'settings-sound',
+        rows: [],
+        note: (
+          <p className="m-0" role="status">
+            Loading sound settings.
+          </p>
+        )
+      }
     ]
   }
   return [
