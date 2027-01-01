@@ -12,7 +12,9 @@
     Bridgecast window has focus, then the picked keys are claimed for Bridgecast: by the keyboard
     hook when it is ready, by Electron global shortcuts otherwise. [auto-blocked: #23]
   - AC-040.3 Given any Bridgecast window has focus, then the keys are not claimed and a press has
-    no handler to run. [auto-blocked: #23]
+    no handler to run. On Windows the login window and a pop-up of a web page count as Bridgecast
+    windows. [auto-blocked: #23]
+    [auto: web-helper › "a pop-up with the focus counts as a window of Bridgecast"]
   - AC-040.4 Given the keys were claimed and a Bridgecast window takes focus, then every key is
     released. [auto-blocked: #23]
   - AC-040.5 Given nothing is on air (STANDBY, also with a KV but no deck), then the keys are not
@@ -59,6 +61,7 @@
 - Manual: docs/test-checklist.md › "Clicker saat Bridgecast di latar belakang (Windows)"
 - Spec: docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md
 - Changed:
+  - 2027-01-01 (#258) a pop-up of a web page counts as a Bridgecast window on Windows
   - 2026-12-09 global-shortcut presses re-check the on-air/focus gate (#44)
 
 ### F-041 Exclusive clicker keys (Windows keyboard hook)

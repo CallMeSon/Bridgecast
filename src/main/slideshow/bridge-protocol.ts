@@ -40,6 +40,7 @@ export type BridgeEvent = {
     | 'status'
     | 'crashed'
     | 'hung'
+    | 'loginFocus'
     | 'key'
 } & Record<string, unknown>
 
@@ -54,6 +55,7 @@ const KNOWN_EVENTS = new Set([
   'status',
   'crashed',
   'hung',
+  'loginFocus',
   'key'
 ])
 

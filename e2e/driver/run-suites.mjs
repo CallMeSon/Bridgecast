@@ -60,7 +60,7 @@ export const GROUPS = {
 export const MOVED_SUITES = GROUPS.tauri.flat()
 
 /** They drive the real web helper, in visible windows: on GitHub only, else they skip themselves. */
-const REAL_WEB = ['web-canvas', 'web-snapshot', 'web-accounts', 'web-sound']
+const REAL_WEB = ['web-helper', 'web-canvas', 'web-snapshot', 'web-accounts', 'web-sound']
 
 /**
  * Runs one suite, printing as it goes: a suite that hangs until the job is cancelled still leaves

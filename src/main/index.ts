@@ -1309,6 +1309,8 @@ function createWebPageBackend(o: {
   onReopened: () => void
   /** A one-line operator notice (e.g. WebView2 missing) shown while it lasts. */
   onNote: (message: string) => void
+  /** A window of the helper (a pop-up of a page) gained or lost the focus. */
+  onFocus: (focused: boolean) => void
   devUrl?: string
 }): PageBackend {
   const electron = (): PageBackend =>
@@ -1352,7 +1354,8 @@ function createWebPageBackend(o: {
     return new WebBridgeEngine({
       exe,
       userData: join(o.userData, 'web-profile'),
-      onStartFailure: (message) => o.onNote(message)
+      onStartFailure: (message) => o.onNote(message),
+      onFocus: o.onFocus
     })
   }
   // The supervisor keeps one stable engine reference while replacing the process behind it.
@@ -2348,6 +2351,7 @@ Location: ${root}`
   // Presentation clicker: the picked keys while on air and Bridgecast is in the background.
   // They go through AppState.dispatch, the same path as the operator window's own keys (web
   // page key forwarding, engine gates and the native slide show all hang off that).
+  let webHelperFocused = false
   const createKeyHook = keyHookFactory()
   const keyHook = createKeyHook
     ? new KeyHookSupervisor({
@@ -2367,6 +2371,7 @@ Location: ${root}`
     enabled: () => settings.get().globalClicker,
     operatorOpen: () => !!operator && !operator.isDestroyed(),
     bridgecastFocused: () =>
+      webHelperFocused ||
       BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()),
     wayland: process.platform === 'linux' && sessionType === 'wayland',
     onAir: () => state.state.shown !== null,
@@ -2489,6 +2494,10 @@ Location: ${root}`
       onNote: (message) => {
         webNote = message
         console.warn('[web]', message)
+      },
+      onFocus: (focused) => {
+        webHelperFocused = focused
+        clicker.sync()
       },
       ...(webDevUrl ? { devUrl: webDevUrl } : {})
     }),

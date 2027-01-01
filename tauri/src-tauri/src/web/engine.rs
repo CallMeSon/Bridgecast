@@ -104,7 +104,8 @@ pub enum PageEvent {
     Exited,
     /// A new helper opened the page again: its window and pipe are new.
     Reopened(String),
-    /// The login window gained or lost OS focus (so the background clicker pauses while typing).
+    /// A window of the helper (the login window, a pop-up) gained or lost OS focus: the background
+    /// clicker pauses while the operator types there.
     LoginFocus(bool),
     /// The operator closed the login window of this profile.
     LoginClosed(String),

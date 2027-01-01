@@ -401,6 +401,13 @@
     [none]
   - AC-034.27 (Windows) Given a web deck whose saved account is not on this PC, then it opens with Main account; in the Rust app, Prepare hides "Sign out of all websites" because Settings handles account log out.
     [none]
+  - AC-034.28 (Windows) Given a page that is still loading, when the operator presses Reload, then the page goes from loading to ready and the load that was broken off shows no error; the same holds before the site has sent its first answer.
+    [auto: web-helper › "a page reloaded while it loads ends on ready, without an error"]
+    [auto: web-helper › "a page reloaded before its site answered ends on ready, without an error"]
+  - AC-034.29 (Windows) Given Interact, when the Canvas or the zoom changes, also several times in a row, then a click lands where the operator aims as soon as the page has its new size.
+    [auto: web-helper › "lands where it was aimed"]
+  - AC-034.30 (Windows) Given a helper that stops answering, then `<userData>/web.log` gets one line with the name of the command that runs and since when, and no address.
+    [auto: web-helper › "web.log names the command once, without an address"]
 - Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, tauri/src-tauri/src/web/accounts.rs
 - Tests:
   - src/main/web/web-engine-supervisor.test.ts
@@ -411,6 +418,8 @@
   - e2e/web-bridge.mjs › "helper killed while on air: HOLD"
   - e2e/web-bridge.mjs › "the supervisor restarted the helper"
   - e2e/web-snapshot.mjs › "a web helper that hangs during a snapshot is replaced"
+  - e2e/web-helper.mjs › "a page reloaded while it loads ends on ready, without an error"
+  - e2e/web-helper.mjs › "web.log names the command once, without an address"
   - e2e/web-accounts.mjs › "a cookie set in the login window of account A is there in a page of A"
   - e2e/web-accounts.mjs › "account A cookie is not in a page of account B"
   - e2e/web-accounts.mjs › "cookie of account A survives a restart"
@@ -425,6 +434,7 @@
 - Manual: docs/test-checklist.md › "Deck web di WebView2 (Windows, helper `web-bridge`)", docs/test-checklist.md › "Akun website (Windows, aplikasi Rust)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
 - Changed:
+  - 2027-01-01 (#233, #244, #227) a reload while a page loads shows no error, clicks follow a quick Canvas change, and a helper that hangs names its command in web.log
   - 2026-12-31 (owner) Settings > Website accounts in the Rust app on Windows: login window, named profiles, reliable log out, remove with deferred cleanup, and account select in Add web page / Edit URL
   - 2026-12-28 (#232) a slow page snapshot no longer reads as a helper that hangs
   - 2026-11-17 WebView2 backend added (plan 2026-11-17-webview2-web-bridge.md)

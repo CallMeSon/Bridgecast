@@ -107,7 +107,7 @@ jobs:
       - run: npm run build:web-bridge:win
       # A virtual audio device for web-sound.
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
-      - run: npm run test:e2e:tauri -- --no-build web-canvas web-snapshot web-accounts web-sound
+      - run: npm run test:e2e:tauri -- --no-build web-helper web-canvas web-snapshot web-accounts web-sound
         env:
           WEB_ACCOUNTS_ARTIFACTS: e2e-artifacts/web-accounts
       - uses: actions/upload-artifact@v4

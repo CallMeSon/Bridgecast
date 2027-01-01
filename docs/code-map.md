@@ -261,7 +261,7 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 `media-omt.mjs`, `soak.mjs`, `import-lag.mjs`, `clicker.mjs`, `mixer.mjs`, `tour.mjs`,
 `update.mjs`, `new-event.mjs`, `app-scheme.mjs`, `preview.mjs`, `slide-latency.mjs`,
 `keep-awake.mjs`, `zoom.mjs`, `file-paths.mjs`, `slide-folder.mjs`, `web-canvas.mjs`,
-`web-sound.mjs`, `web-snapshot.mjs`, `web-accounts.mjs`, the Rust-only `tauri-*.mjs` (including `tauri-player.mjs`) and `packaged.mjs`. Shared helpers:
+`web-sound.mjs`, `web-snapshot.mjs`, `web-helper.mjs`, `web-accounts.mjs`, the Rust-only `tauri-*.mjs` (including `tauri-player.mjs`) and `packaged.mjs`. Shared helpers:
 `launch-args.mjs` (Linux/X11 launch args), `console-guard.mjs` with
 `allowed-console-errors.json` (fail on console errors), `frames.mjs`, `select.mjs`.
 
