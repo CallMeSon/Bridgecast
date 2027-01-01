@@ -374,7 +374,7 @@
   - AC-047.4 Given a skipped version, then a scheduled check does not announce it; Check for
     updates in Settings clears the skip and brings it back. [auto-blocked: #21]
   - AC-047.5 Given an announced version, then the header chip reads "Update <version>" beside the
-    gear, and the banner and Settings > About show the version and its release notes as plain
+    gear (below 1440 px it shows only its icon, with that text as its name), and the banner and Settings > About show the version and its release notes as plain
     heading, bullet and paragraph lines. [auto-blocked: #21]
   - AC-047.6 Given an announced version and nothing on air, then the download starts by itself;
     given something on air, then it waits and starts when the Program goes off air.

@@ -41,6 +41,7 @@ Source of truth for every free Untitled UI React component (`@untitledui` / `htt
 | `simple-circle` | base | `not used` — minimal circular progress ring; Bridgecast uses linear progress bars | — |
 | `radio-buttons` | base | `in repo` (`src/renderer/src/components/ui-v2/base/radio-buttons/radio-buttons.tsx`) | Canvas resolution radio group, Layout dialog Timeline A/B radio, Settings > Appearance panel style |
 | `select` | base | `in repo` (`src/renderer/src/components/ui-v2/base/select/select.tsx`, `select-item.tsx`, `select-shared.tsx`, `popover.tsx`, `select-footer.tsx`, `combobox.tsx`) | Layout preset selector, HDMI/audio device pickers, deck playback mode |
+| `select-native` | base | `in repo` (`src/renderer/src/components/ui-v2/base/select/select-native.tsx`) | Event select in the header below 1024 px |
 | `select-shared` | base | `in repo` (`src/renderer/src/components/ui-v2/base/select/select-shared.tsx`) | Shared primitives pulled in by `select` and `combobox` |
 | `combobox` | base | `available` (`npx untitledui@latest add combobox`) | Searchable select if long device or deck lists need type-to-filter |
 | `tag-select` | base | `not used` — multi-tag token picker; Bridgecast has no tag taxonomy | — |

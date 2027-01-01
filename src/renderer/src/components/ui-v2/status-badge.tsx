@@ -48,8 +48,6 @@ export interface StatusBadgeProps {
   label?: string
   /** Badge size (`sm` in dense rows and header, `md` in titles). */
   size?: Sizes
-  /** Shows only the icon/dot; the word stays in the DOM, visually hidden (header tab tag). */
-  iconOnly?: boolean
   className?: string
 }
 
@@ -57,34 +55,23 @@ export function StatusBadge({
   status,
   label,
   size = 'sm',
-  iconOnly = false,
   className
 }: StatusBadgeProps): ReactElement {
   const spec = getStatusBadgeSpec(status)
   const text = label ?? spec.label
-  const content = iconOnly ? <span className="sr-only">{text}</span> : text
-  // Icon-only is a circle with the mark centred, not a pill with uneven side padding.
-  const cls = iconOnly
-    ? cx('size-4 shrink-0 justify-center gap-0 p-0 [&_svg]:size-3', className)
-    : className
 
   if (spec.icon === 'dot') {
     return (
-      <BadgeWithDot
-        type="pill-color"
-        size={size}
-        color={spec.color}
-        className={cx(cls, iconOnly && '[&_svg]:size-2')}
-      >
-        {content}
+      <BadgeWithDot type="pill-color" size={size} color={spec.color} className={className}>
+        {text}
       </BadgeWithDot>
     )
   }
 
   if (spec.icon === null) {
     return (
-      <Badge type="pill-color" size={size} color={spec.color} className={cls}>
-        {content}
+      <Badge type="pill-color" size={size} color={spec.color} className={className}>
+        {text}
       </Badge>
     )
   }
@@ -96,9 +83,9 @@ export function StatusBadge({
       size={size}
       color={spec.color}
       iconLeading={Icon}
-      className={cls}
+      className={className}
     >
-      {content}
+      {text}
     </BadgeWithIcon>
   )
 }

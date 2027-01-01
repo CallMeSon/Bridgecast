@@ -78,6 +78,8 @@ async function launch(extraEnv) {
   const win = await app.firstWindow()
   win.on('pageerror', (e) => errors.push(String(e)))
   await win.waitForSelector('.app')
+  // The tabs need 1024 px; the CI screen gives a narrower window.
+  await app.setWindowSize('operator', 1280, 720)
   return { app, win, userData, errors }
 }
 
@@ -877,6 +879,8 @@ async function pptxContentOnlyScenario() {
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
+    // The tabs need 1024 px; the CI screen gives a narrower window.
+    await app.setWindowSize('operator', 1280, 720)
     await win.evaluate(
       (id) => window.api.setEventCanvas(id, { width: 3840, height: 1080 }),
       eventId

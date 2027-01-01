@@ -57,6 +57,19 @@ const WORD_STATUS_CLASS: Record<'warning' | 'error', string> = {
   error: 'text-error-primary'
 }
 
+// Icon only while the event tabs need the room (header-room.ts sets the header's data-room):
+// first the chips whose dot tells the state, then the canvas number. Trouble keeps its word.
+const ROOM = {
+  1: {
+    chip: 'in-data-[room~="1"]:size-9 in-data-[room~="1"]:gap-0 in-data-[room~="1"]:p-0 in-data-[room~="1"]:*:data-text:p-0',
+    word: 'in-data-[room~="1"]:hidden'
+  },
+  2: {
+    chip: 'in-data-[room~="2"]:size-9 in-data-[room~="2"]:gap-0 in-data-[room~="2"]:p-0 in-data-[room~="2"]:*:data-text:p-0',
+    word: 'in-data-[room~="2"]:hidden'
+  }
+}
+
 /**
  * Quiet operator header chip composed from ui-v2 `ButtonWithTooltip` and `Dot`.
  * Automatically collapses to icon-only with tooltip in compact density (< 1280 px).
@@ -84,6 +97,7 @@ export function HeaderStatusChip({
   const isCompactIconOnly = iconOnly || density === 'compact'
   const resolvedAriaLabel = ariaLabel ?? (statusWord ? `${label}: ${statusWord}` : label)
   const resolvedTooltipDesc = tooltipDescription ?? statusWord
+  const room = status === 'warning' || status === 'error' ? null : ROOM[status === 'none' ? 2 : 1]
 
   const iconNode = (
     <span className="relative inline-flex shrink-0 items-center justify-center">
@@ -123,11 +137,18 @@ export function HeaderStatusChip({
         isPressed && 'bg-secondary_hover text-primary',
         status === 'off' && !isPressed && 'text-quaternary hover:text-tertiary',
         status === 'error' && 'text-error-primary hover:text-error-primary_hover',
+        room?.chip,
         className
       )}
     >
       {!isCompactIconOnly && (
-        <span className={cx('inline-flex items-center gap-1.5', tabularNums && 'tabular-nums')}>
+        <span
+          className={cx(
+            'inline-flex items-center gap-1.5',
+            tabularNums && 'tabular-nums',
+            room?.word
+          )}
+        >
           <span>{label}</span>
           {statusWord && (status === 'warning' || status === 'error') && (
             <span className={cx('text-xs font-medium', WORD_STATUS_CLASS[status])}>

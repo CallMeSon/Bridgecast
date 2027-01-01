@@ -4186,6 +4186,8 @@ try {
   try {
     const win = await firstApp.firstWindow(FIRST_WINDOW)
     await win.waitForSelector('.app')
+    // Wide enough for the tabs: below 1024 px a select replaces them.
+    await firstApp.setWindowSize('operator', 1280, 720)
     await win.getByTestId('home').waitFor()
     check(
       (await win.locator('.app').getAttribute('data-view')) === 'home',
@@ -4236,6 +4238,8 @@ try {
   try {
     const win = await offApp.firstWindow(FIRST_WINDOW)
     await win.waitForSelector('.app')
+    // Wide enough for the tabs: below 1024 px a select replaces them.
+    await offApp.setWindowSize('operator', 1280, 720)
     await win.getByTestId('home').waitFor()
     await win.getByTestId('home-new').click()
     await win.fill('[data-testid=new-event-name]', 'Off Air Event')
@@ -4418,6 +4422,126 @@ try {
   } finally {
     await offApp.close().catch(() => {})
     fs.rmSync(offData, { recursive: true, force: true })
+  }
+}
+// --- Header tabs: the on-air mark takes the ×'s slot, the output buttons give their words to the
+// tab names and take them back, and the select below 1024 px keeps its keys from the Program ---
+{
+  const headData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-tabs-'))
+  const noOmt = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-noomt-'))
+  const headApp = await launchApp({
+    env: {
+      PPT_SHARE_USER_DATA: headData,
+      PPT_SKIP_TOUR: '1',
+      // No libomt there: switching OMT on ends in an error, whose word must stay.
+      PPT_OMT_FAKE: '',
+      PPT_LIBOMT_DIR: noOmt,
+      ELECTRON_RENDERER_URL: ''
+    }
+  })
+  await installConsoleGuard(headApp)
+  try {
+    const win = await headApp.firstWindow(FIRST_WINDOW)
+    await win.waitForSelector('.app')
+    await headApp.setWindowSize('operator', 1280, 720, { minWidth: 800, minHeight: 500 })
+    const newEvent = async (name) => {
+      await win.locator('.newbtn').click()
+      await win.fill('[data-testid=new-event-name]', name)
+      await win.press('[data-testid=new-event-name]', 'Enter')
+      await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
+    }
+    const width = (selector) => win.locator(selector).first().evaluate((e) => e.offsetWidth)
+    const until = async (read, ok) => {
+      let value = await read()
+      for (let i = 0; i < 25 && !ok(value); i++) {
+        await sleep(200)
+        value = await read()
+      }
+      return value
+    }
+
+    await win.getByTestId('home-new').click()
+    await win.fill('[data-testid=new-event-name]', 'Demo')
+    await win.press('[data-testid=new-event-name]', 'Enter')
+    await win.getByTestId('home').waitFor({ state: 'detached' })
+    await win.setInputFiles('[data-testid=file-input]', path.join(root, 'fixtures/sample.pdf'))
+    await win.locator('.deck .meta', { hasText: '3 slides' }).waitFor({ timeout: 60_000 })
+    const offAirWidth = await width('.otab')
+    await win.keyboard.press('Space')
+    await win.locator('.otab[data-live]').waitFor()
+    const live = win.locator('.otab[data-live]')
+    check(
+      (await live.locator('.mk').count()) === 1 && (await live.locator('.x').count()) === 0,
+      'the on-air tab has its mark and no ×'
+    )
+    const onAirWidth = await width('.otab')
+    console.log('tab width off and on air', offAirWidth, onAirWidth)
+    check(Math.abs(onAirWidth - offAirWidth) <= 1, 'a tab keeps its width on and off air')
+
+    await win.evaluate(() => window.api.setOmt({ enabled: true }))
+    await win.locator('[data-testid=omt-status][data-tone=error]').waitFor({ state: 'attached' })
+    const hdmi = () => width('[data-testid=output-chip-hdmi]')
+    const omt = () => width('[data-testid=output-chip-omt]')
+    const worded = await until(hdmi, (w) => w > 40)
+    console.log('HDMI chip with room', worded)
+    check(worded > 40, 'HDMI has its word while the tabs fit')
+    for (const n of [1, 2, 3]) await newEvent(`Quarterly Planning Workshop ${n}`)
+    const short = await until(hdmi, (w) => w <= 36)
+    const kept = await omt()
+    console.log('HDMI and OMT chips without room', short, kept)
+    check(
+      short <= 36 && kept > 40,
+      'HDMI gives up its word to the tabs, an OMT error keeps its word'
+    )
+    for (let n = 0; n < 3; n++) {
+      await win.locator('.otab:not([data-live]) .x').first().click()
+    }
+    const back = await until(hdmi, (w) => w > 40)
+    console.log('HDMI chip with room again', back)
+    check(back > 40, 'HDMI takes its word back when the tabs fit again')
+
+    await newEvent('Rehearsal')
+    await headApp.setWindowSize('operator', 800, 640, { minWidth: 800, minHeight: 500 })
+    const select = win.getByTestId('tab-select')
+    await select.waitFor()
+    check((await win.locator('.tabsbar').count()) === 0, 'at 800 px a select replaces the tabs')
+    const box = (target) => target.boundingBox()
+    const [selectBox, airBox, newBox] = [
+      await box(select),
+      await box(win.getByTestId('tab-air')),
+      await box(win.locator('.evtabs .newbtn'))
+    ]
+    console.log(' 800 px select, on air, New', selectBox.width, airBox.width, airBox.x, newBox.x)
+    check(
+      !(await win.locator('header .brand-word').isVisible()) &&
+        selectBox.width >= 89.5 &&
+        airBox.x + airBox.width <= newBox.x + 0.5,
+      'at 800 px the word Bridgecast is hidden, the select keeps 90 px and nothing covers New'
+    )
+    const programNow = () =>
+      win.evaluate(async () => {
+        const s = (await window.api.getSession()).state
+        return JSON.stringify([s.deckId, s.index, s.black, s.frozen, s.kv, s.shown])
+      })
+    const program = await programNow()
+    const chosen = await select.inputValue()
+    await select.focus()
+    for (const k of ['b', 'f', 'k', 'PageDown', 'ArrowRight', 'Escape', 'ArrowDown', 'Escape']) {
+      await win.keyboard.press(k)
+    }
+    await win.keyboard.press('Space')
+    await win.keyboard.press('Escape')
+    await sleep(500)
+    check(
+      (await programNow()) === program && (await select.inputValue()) === chosen,
+      'keys in the event select leave the Program and the event alone'
+    )
+  } catch (e) {
+    failed = true
+    console.error(e)
+  } finally {
+    await headApp.close().catch(() => {})
+    for (const dir of [headData, noOmt]) fs.rmSync(dir, { recursive: true, force: true })
   }
 }
 console.log(failed ? 'SMOKE FAILED' : 'SMOKE PASSED')
