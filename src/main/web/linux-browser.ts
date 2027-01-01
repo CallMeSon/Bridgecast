@@ -105,6 +105,17 @@ export function chromeProblem(o: { browser: LinuxBrowser | null; python: boolean
   return null
 }
 
+/** The first bytes of a file: a wrapper script is short, a real browser is hundreds of megabytes. */
+function readHead(file: string): string {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const head = Buffer.alloc(4096)
+    return head.toString('latin1', 0, fs.readSync(fd, head, 0, head.length, 0))
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 /** What this PC offers for Chrome web pages (reads PATH and the launchers). */
 export interface ChromeDetection {
   browser: LinuxBrowser | null
@@ -126,11 +137,7 @@ export function detectLinuxChrome(env: NodeJS.ProcessEnv): ChromeDetection {
     exists,
     isSnap: (file) => {
       try {
-        return looksLikeSnap(
-          file,
-          fs.realpathSync(file),
-          fs.readFileSync(file, 'latin1').slice(0, 4096)
-        )
+        return looksLikeSnap(file, fs.realpathSync(file), readHead(file))
       } catch {
         return false
       }
