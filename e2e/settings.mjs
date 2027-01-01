@@ -1,4 +1,5 @@
-// Settings dialog check in real Electron: open, change accent and theme, Escape, reload, Tab trap.
+// Settings page (F-039): every part and its controls, what is saved, search, Escape, the narrow
+// window and the clicker keys while a show is on air. Pictures go to DOCK_SHOTS.
 // Run: npx electron-vite build && node e2e/settings.mjs
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -18,6 +19,24 @@ const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-'))
 const check = (c, m) => {
   if (!c) throw new Error(`ASSERT: ${m}`)
   console.log(`ok - ${m}`)
+}
+const shots = process.env.DOCK_SHOTS || os.tmpdir()
+fs.mkdirSync(shots, { recursive: true })
+/** Opens a part from the side menu, or from the select that stands for it in a narrow window. */
+const goTo = async (page, part, title) => {
+  const nav = page.getByTestId(`settings-nav-${part}`)
+  if (await nav.count()) await nav.click()
+  else await selectOption(page.getByTestId('settings-part'), part)
+  await page.getByRole('heading', { name: title, exact: true }).waitFor()
+}
+const TITLES = {
+  appearance: 'Appearance',
+  header: 'Header buttons',
+  shortcuts: 'Shortcuts and clicker',
+  sound: 'Sound',
+  powerpoint: 'PowerPoint files',
+  accounts: 'Website accounts',
+  about: 'Updates and version'
 }
 const app = await launchApp({
   env: {
@@ -41,23 +60,66 @@ try {
     )
   const savedAudio = () =>
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).audio
-  await page.click('button.gear')
-  await page.waitForSelector('[data-testid=settings-dialog]')
+  const savedSettings = () =>
+    JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8'))
+  const settings = page.getByTestId('settings-page')
+  const open = async (part) => {
+    await page.click('button.gear')
+    await settings.waitFor()
+    if (part) await goTo(page, part, TITLES[part])
+  }
+  const closed = () => settings.waitFor({ state: 'detached', timeout: 5000 })
+  const back = async () => {
+    await page.getByTestId('settings-back').click()
+    await closed()
+  }
+  const current = () =>
+    page.evaluate(
+      () => document.querySelector('[data-testid^=settings-nav-][aria-current=page]')?.dataset.testid
+    )
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open()
+  check((await current()) === 'settings-nav-appearance', 'Appearance is open the first time')
+
+  // Every setting of the old window is in a part of the page.
+  const tauriWin = getBackend() === 'tauri' && process.platform === 'win32'
+  const controls = {
+    appearance: ['settings-theme', 'settings-panel-style', 'accent-orange', 'settings-reduce-motion'],
+    header: ['clicker', 'hdmi', 'omt', 'ndi', 'sound', 'canvas'].map((id) => `header-button-${id}`),
+    shortcuts: ['settings-single-keys', 'settings-global-clicker', 'clicker-key-b'],
+    sound: ['settings-audio-route', 'settings-audio-device', 'settings-monitor-device'],
+    ...((tauriWin || process.platform === 'linux') && {
+      powerpoint: [tauriWin ? 'ppt-player-seg' : 'import-format-seg']
+    }),
+    ...(tauriWin && { accounts: ['web-account-add'] }),
+    about: ['show-tour']
+  }
+  const listed = await page
+    .locator('[data-testid^=settings-nav-]')
+    .evaluateAll((els) => els.map((e) => e.dataset.testid.replace('settings-nav-', '')))
   check(
-    await page.evaluate(() => document.activeElement?.dataset.testid === 'settings-close'),
-    'focus on close'
+    listed.filter((id) => id !== 'web-pages').join() === Object.keys(controls).join(),
+    `the side menu lists the parts this computer has (${listed})`
   )
+  for (const [part, ids] of Object.entries(controls)) {
+    await goTo(page, part, TITLES[part])
+    for (const id of ids) await page.getByTestId(id).first().waitFor({ timeout: 10_000 })
+    check(true, `${TITLES[part]} has ${ids.join(', ')}`)
+  }
   check(/\d/.test(await page.textContent('.about-line')), 'version shown')
   // This build has no update engine: About says nothing about updates.
-  const aboutText = await page.locator('section[aria-labelledby=set-about]').innerText()
   check(
     (await page.locator('.about-update-status').count()) === 0,
-    `no update text while updates are off (${JSON.stringify(aboutText)})`
+    'no update text while updates are off'
   )
+
+  await goTo(page, 'appearance', TITLES.appearance)
   await page.click('[data-testid=accent-violet]')
   check((await attr('accent')) === 'violet', 'accent violet applied')
   await page.click('[data-testid=settings-theme] >> text=Light')
   check((await attr('theme')) === 'light', 'theme light applied')
+  await page.click('[data-testid=settings-panel-style] >> text=Square')
+  check((await checked('settings-panel-style')) === 'Square', 'panel style Square chosen')
   await page.click('[data-testid=accent-custom]')
   await page.fill('[data-testid=custom-accent-input]', '#ffee00')
   check(
@@ -66,6 +128,12 @@ try {
   )
   await page.click('[data-testid=settings-reduce-motion]')
   check((await attr('reduceMotion')) !== undefined, 'reduce motion attr set')
+
+  await goTo(page, 'shortcuts', TITLES.shortcuts)
+  const singleKeys = page.getByTestId('settings-single-keys').getByRole('switch')
+  const singleBefore = await singleKeys.isChecked()
+  await page.click('[data-testid=settings-single-keys]')
+  check((await singleKeys.isChecked()) !== singleBefore, 'single-key shortcuts switch changes')
   // Clicker: on by default, the switch saves at once.
   check(
     (await page.getAttribute('[data-testid=settings-global-clicker]', 'data-selected')) === 'true',
@@ -129,7 +197,8 @@ try {
   )
   await page.click('[data-testid=clicker-key-b]')
   await waitForAnswer(page, async () => !(await window.api.getSettings()).clickerKeys.includes('b'))
-  // Sound section: route and device mirror the Sound chip popover.
+  // Sound part: route and device mirror the Sound chip popover.
+  await goTo(page, 'sound', TITLES.sound)
   await page.waitForSelector('[data-testid=settings-audio-device]')
   check(
     (await checked('settings-audio-route')) === LABEL[await routeNow()],
@@ -142,7 +211,8 @@ try {
   await page.reload()
   await page.waitForSelector('header')
   check((await routeNow()) === 'omt', 'route from the API persists after reload')
-  await page.click('button.gear')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open('sound')
   await page.waitForSelector('[data-testid=settings-audio-device]')
   check((await checked('settings-audio-route')) === 'Network', 'Settings shows the saved route')
   // A saved device that is not connected shows in both pickers.
@@ -166,99 +236,157 @@ try {
     async () => (await window.api.getSettings()).audio.monitorDeviceId === null
   )
   check(savedAudio().monitorDeviceId === null, 'Same as output device saves null')
-  // Escape with a list open inside the dialog closes only the list (Base UI, no guard of ours).
+  // Escape with a list open closes only the list.
   await monitor.click()
   const openList = page.locator('[role=listbox]')
   await openList.waitFor()
   await page.keyboard.press('Escape')
   await openList.waitFor({ state: 'detached' })
-  check(
-    (await page.locator('[data-testid=settings-dialog]').count()) === 1,
-    'Escape with a select open closes only the list'
+  check((await settings.count()) === 1, 'Escape with a select open closes only the list')
+
+  // Header buttons: one switch per button, the same saved list as before.
+  await goTo(page, 'header', TITLES.header)
+  await page.click('[data-testid=header-button-sound]')
+  await waitForAnswer(page, async () =>
+    (await window.api.getSettings()).headerHidden.includes('sound')
   )
-  // Tab reaches the select.
-  await page.focus('[data-testid=settings-reduce-motion]')
-  let hitSelect = false
-  for (let i = 0; i < 40 && !hitSelect; i++) {
-    await page.keyboard.press('Tab')
-    hitSelect = await page.evaluate(
-      () => !!document.activeElement?.closest('[data-testid=settings-audio-device]')
-    )
-  }
-  check(hitSelect, 'Tab reaches the Output device select')
-  for (let i = 0; i < 25; i++) {
-    await page.keyboard.press('Tab')
-    // Base UI parks the focus on a guard for a frame when Tab leaves the last control, then wraps it.
-    const inside = await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() =>
-            resolve(
-              document
-                .querySelector('[data-testid=settings-dialog]')
-                .contains(document.activeElement)
-            )
-          )
-        )
-    )
-    if (!inside)
-      throw new Error(
-        'ASSERT: focus left dialog ' +
-          i +
-          ' ' +
-          (await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)))
-      )
-  }
-  console.log('ok - Tab stays inside')
-  // A short window: the dialog stays inside it and its body scrolls (it used to run off the bottom).
-  const size = await app.getWindowSize(page, { outer: true })
-  await app.setWindowSize(page, 1180, 640, { outer: true })
-  await page.waitForFunction(() => window.innerHeight <= 640)
-  // The dialog's height follows a value React Aria writes after the resize, a render later.
-  await page.waitForFunction(() => {
-    const dialog = document.querySelector('[data-testid=settings-dialog]')
-    const h = getComputedStyle(dialog).getPropertyValue('--visual-viewport-height')
-    return parseFloat(h) <= 640
-  })
-  const fit = await page.evaluate(() => {
-    const d = document.querySelector('[data-testid=settings-dialog]').getBoundingClientRect()
-    const body = document.querySelector('[data-testid=settings-dialog] .set-body')
-    body.scrollTop = body.scrollHeight
-    return {
-      top: d.top,
-      bottom: d.bottom,
-      vh: window.innerHeight,
-      scrolls: body.scrollHeight > body.clientHeight,
-      moved: body.scrollTop > 0
-    }
-  })
-  check(fit.top >= 0 && fit.bottom <= fit.vh, `dialog fits a short window (${JSON.stringify(fit)})`)
-  check(fit.scrolls && fit.moved, 'settings body scrolls in a short window')
-  await app.setWindowSize(page, size[0], size[1], { outer: true })
+  await page.getByTestId('output-chip-sound').waitFor({ state: 'detached' })
+  check(savedSettings().headerHidden.includes('sound'), 'a hidden header button is saved')
+  await page.click('[data-testid=header-button-sound]')
+  await page.getByTestId('output-chip-sound').waitFor()
+  check(!savedSettings().headerHidden.includes('sound'), 'and shows again')
+
+  // The gear opens the part open last; Back to app, the gear again and Escape go back.
+  await back()
+  await open()
+  check((await current()) === 'settings-nav-header', 'the gear opens the last part again')
+  check((await page.getAttribute('button.gear', 'aria-pressed')) === 'true', 'the gear is pressed')
+  await page.click('button.gear')
+  await closed()
+  check(true, 'the gear again goes back')
+
+  // Search: the matching rows of all parts, usable there.
+  await open('sound')
+  const search = page.getByTestId('settings-search')
+  await search.fill('motion')
+  const found = page.getByTestId('settings-body').locator('section')
+  await found.first().waitFor()
+  check(
+    (await found.count()) === 1 && (await found.getAttribute('aria-label')) === 'Appearance',
+    'search finds a setting of another part'
+  )
+  check((await current()) === undefined, 'no part is marked during a search')
+  await page.click('[data-testid=settings-reduce-motion]')
+  check((await attr('reduceMotion')) === undefined, 'a found setting works in the results')
+  await page.click('[data-testid=settings-reduce-motion]')
+  await found.getByRole('button', { name: 'Appearance', exact: true }).click()
+  check(
+    (await current()) === 'settings-nav-appearance' && (await search.inputValue()) === '',
+    'the part name opens the part and ends the search'
+  )
+  await search.fill('zzzz')
+  await page.getByText('No settings match', { exact: true }).waitFor()
+  check((await found.count()) === 0, 'a search with no match says so')
+  await page.getByRole('button', { name: 'Clear search' }).last().click()
+  check((await search.inputValue()) === '', 'Clear search empties the field')
+
+  // Escape: first the search, then the page.
+  await search.fill('motion')
   await page.keyboard.press('Escape')
-  // Keep the following assertion as the failure signal if Escape did not close the dialog.
+  check(
+    (await search.inputValue()) === '' && (await settings.count()) === 1,
+    'Escape clears the search first'
+  )
+  await page.keyboard.press('Escape')
+  await closed()
+  check(true, 'Escape closes Settings')
   await page
-    .locator('[data-testid=settings-dialog]')
-    .waitFor({ state: 'detached', timeout: 2000 })
+    .waitForFunction(() => document.activeElement?.classList.contains('gear'), null, {
+      timeout: 3000
+    })
     .catch(() => {})
-  check((await page.locator('[data-testid=settings-dialog]').count()) === 0, 'Escape closes')
   check(
     await page.evaluate(() => document.activeElement?.classList.contains('gear')),
     'focus returns to gear'
   )
+
+  // A narrow window: a select and the search stand for the side menu.
+  await page.setViewportSize({ width: 800, height: 640 })
+  await open()
+  await page.getByTestId('settings-part').waitFor()
+  check(
+    (await page.locator('[data-testid^=settings-nav-]').count()) === 0,
+    'no side menu below 1024 px'
+  )
+  await goTo(page, 'sound', TITLES.sound)
+  const fit = await page.evaluate(() => {
+    const r = document.querySelector('[data-testid=settings-body]').getBoundingClientRect()
+    return { top: r.top, bottom: r.bottom, vh: innerHeight, vw: innerWidth, right: r.right }
+  })
+  check(
+    fit.bottom <= fit.vh && fit.right <= fit.vw,
+    `the page fits a small window (${JSON.stringify(fit)})`
+  )
+  await back()
+  await page.setViewportSize({ width: 1280, height: 800 })
+
   await page.reload()
   await page.waitForSelector('header')
+  await page.setViewportSize({ width: 1280, height: 800 })
   check(
     (await attr('accent')) === 'custom' && (await attr('theme')) === 'light',
     'persists after reload'
   )
   check((await attr('reduceMotion')) !== undefined, 'reduce motion persists')
-  await page.screenshot({ path: path.join(os.tmpdir(), 'settings-closed.png') })
+  await open('appearance')
+  check((await checked('settings-panel-style')) === 'Square', 'panel style persists')
+  await page.click('[data-testid=settings-panel-style] >> text=Rounded')
+  await page.click('[data-testid=accent-orange]')
+  await goTo(page, 'shortcuts', TITLES.shortcuts)
+  check((await singleKeys.isChecked()) !== singleBefore, 'the single-key choice persists')
+  await page.click('[data-testid=settings-single-keys]')
+  await back()
+
+  // Pictures: every part, search and nothing found, and a narrow window, dark and light.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const shot = async (name) => {
+    await page.mouse.move(0, 899)
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: path.join(shots, `settings-${name}.png`) })
+  }
+  const pick = async (look) => {
+    await goTo(page, 'appearance', TITLES.appearance)
+    await page.click(`[data-testid=settings-theme] >> text=${look}`)
+  }
+  await open()
+  for (const look of ['Dark', 'Light']) {
+    const tag = look.toLowerCase()
+    await pick(look)
+    for (const part of Object.keys(controls)) {
+      await goTo(page, part, TITLES[part])
+      await shot(`${part}-${tag}`)
+    }
+    await search.fill('sound')
+    await shot(`search-${tag}`)
+    await search.fill('zzzz')
+    await shot(`nothing-${tag}`)
+    await search.fill('')
+    await page.setViewportSize({ width: 800, height: 640 })
+    await goTo(page, 'appearance', TITLES.appearance)
+    await page.screenshot({ path: path.join(shots, `settings-800-${tag}.png`) })
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
+  await back()
+  await page.setViewportSize({ width: 1280, height: 800 })
+
   // New event opens a dialog: Escape cancels, a name + Enter creates and selects the event.
   const tabs = page.locator('[role=tab]')
   const before = await tabs.count()
+  await open()
   await page.click('.evtabs .newbtn')
+  await closed()
   await page.waitForSelector('[data-testid=new-event-dialog]')
+  check(true, 'New in the header leaves Settings')
   check((await page.locator('.evtabs input').count()) === 0, 'no input in the tab bar')
   check(
     await page.evaluate(() => document.activeElement?.dataset.testid === 'new-event-name'),
@@ -327,8 +455,108 @@ try {
     'master volume slider stays at max 100'
   )
   await page.keyboard.press('Escape')
-  await page.click('button.gear')
-  await page.screenshot({ path: path.join(os.tmpdir(), 'settings-open.png') })
+  await page.getByTestId('audio-master').waitFor({ state: 'detached' })
+
+  // The clicker keeps stepping the show while Settings is open.
+  await page.locator('[data-testid=decks] .deck').first().click()
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('Space')
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid=tally]')?.textContent === 'LIVE'
+  )
+  const program = () => page.evaluate(async () => (await window.api.getSession()).state)
+  const at = async (index, what) => {
+    await waitForAnswer(
+      page,
+      async (i) => (await window.api.getSession()).state.shown?.index === i,
+      index,
+      { timeout: 5000 }
+    ).catch(() => {})
+    check((await program()).shown?.index === index, what)
+  }
+  const stays = async (key, what) => {
+    const was = JSON.stringify(await program())
+    await page.keyboard.press(key)
+    await page.waitForTimeout(400)
+    check(JSON.stringify(await program()) === was, what)
+  }
+  await at(0, 'the show is on air at slide 1')
+  const onAir = JSON.stringify(await program())
+  await open()
+  for (const part of Object.keys(controls)) await goTo(page, part, TITLES[part])
+  await back()
+  await open('appearance')
+  check(JSON.stringify(await program()) === onAir, 'opening and closing Settings leaves the air')
+  check(
+    (await page.locator('.evtabs [aria-selected=true]').count()) === 0,
+    'no event tab is marked while Settings is open'
+  )
+  await page.keyboard.press('PageDown')
+  await at(1, 'PageDown in Settings steps the show on air')
+  // A mouse press on the menu does not keep the focus: an arrow steps.
+  await goTo(page, 'sound', TITLES.sound)
+  await page.keyboard.press('ArrowRight')
+  await at(2, 'an arrow steps after a mouse press on the menu')
+  // With the keyboard focus in the menu the arrows move there; the page keys still step.
+  await page.getByTestId('settings-nav-sound').focus()
+  await stays('ArrowDown', 'an arrow does not step while the menu has the keyboard focus')
+  check(
+    await page.evaluate(
+      () => document.activeElement?.dataset.testid !== 'settings-nav-sound'
+    ),
+    'it moves through the menu'
+  )
+  await page.keyboard.press('PageUp')
+  await at(1, 'PageUp steps back from the menu')
+  await search.click()
+  await stays('PageDown', 'PageDown in the search field does not step')
+  await goTo(page, 'appearance', TITLES.appearance)
+  await page.click('[data-testid=settings-theme] >> text=Dark')
+  await page.keyboard.press('ArrowLeft')
+  await at(0, 'an arrow steps after a mouse press on a choice')
+  check((await checked('settings-theme')) === 'Dark', 'and does not change the choice')
+  await goTo(page, 'sound', TITLES.sound)
+  await selectOption(monitor, '')
+  await page.waitForFunction(
+    () => !document.activeElement?.closest('[data-slot=select-trigger]')
+  )
+  await page.keyboard.press('ArrowRight')
+  await at(1, 'an arrow steps after a mouse choice in a list')
+  await goTo(page, 'appearance', TITLES.appearance)
+  await page.getByTestId('settings-reduce-motion').getByRole('switch').focus()
+  const motionBefore = await attr('reduceMotion')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(400)
+  check(
+    (await program()).shown?.index === 1 && (await attr('reduceMotion')) !== motionBefore,
+    'Space belongs to a focused switch'
+  )
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('b')
+  await waitForAnswer(page, async () => (await window.api.getSession()).state.black)
+  check(true, 'Black works from Settings')
+  await page.keyboard.press('b')
+  await waitForAnswer(page, async () => !(await window.api.getSession()).state.black)
+  for (const key of ['f', 'k', 'n', 'd']) await stays(key, `${key} does nothing in Settings`)
+  check((await page.locator('[role=dialog]').count()) === 0, 'and opens nothing')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const look of ['Dark', 'Light']) {
+    await goTo(page, 'appearance', TITLES.appearance)
+    await page.click(`[data-testid=settings-theme] >> text=${look}`)
+    await shot(`on-air-${look.toLowerCase()}`)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // Home leaves Settings, and Back to app from there returns to Home.
+  await page.getByTestId('home-btn').click()
+  await closed()
+  check((await page.getAttribute('[data-testid=home-btn]', 'aria-pressed')) === 'true', 'Home')
+  await open()
+  await back()
+  check(
+    (await page.getAttribute('[data-testid=home-btn]', 'aria-pressed')) === 'true',
+    'Back to app returns to Home'
+  )
 } finally {
   await app.close()
 }
@@ -338,8 +566,6 @@ console.log('PASS')
 /** Choose the Bridgecast player, restart from the pop-up, read what each deck says will differ. */
 async function playerChoice() {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-player-'))
-  const shots = process.env.DOCK_SHOTS || os.tmpdir()
-  fs.mkdirSync(shots, { recursive: true })
   // Still images: no slide show opens, so no helper and no PowerPoint are needed.
   const deck = (name, extra) => {
     const id = randomUUID()
@@ -412,6 +638,7 @@ async function playerChoice() {
     await installConsoleGuard(app)
     const page = await app.firstWindow()
     await page.waitForSelector('header')
+    await page.setViewportSize({ width: 1280, height: 800 })
     return { app, page }
   }
   const engine = (page) => page.evaluate(async () => (await window.api.slideshowStatus()).engine)
@@ -421,11 +648,13 @@ async function playerChoice() {
     page.getByTestId('ppt-player-seg').getByRole('tab', { name }).click()
   const openSettings = async (page) => {
     await page.click('button.gear')
+    await page.getByTestId('settings-page').waitFor()
+    await goTo(page, 'powerpoint', TITLES.powerpoint)
     await page.waitForSelector('[data-testid=settings-ppt]')
   }
   const closeSettings = async (page) => {
-    await page.click('[data-testid=settings-close]')
-    await page.locator('[data-testid=settings-dialog]').waitFor({ state: 'detached' })
+    await page.click('[data-testid=settings-back]')
+    await page.locator('[data-testid=settings-page]').waitFor({ state: 'detached' })
   }
   const popup = (page) => page.getByTestId('ppt-restart-confirm')
   const restartNow = (page) => page.getByTestId('ppt-restart-yes')
@@ -523,19 +752,19 @@ async function playerChoice() {
 
   const theme = async (page, name) => {
     await openSettings(page)
+    await goTo(page, 'appearance', TITLES.appearance)
     await page.click(`[data-testid=settings-theme] >> text=${name}`)
     await closeSettings(page)
   }
   /** One picture per theme, at the start size and at the smallest window. */
-  const pictures = async ({ app, page }, name, show) => {
-    const size = await app.getWindowSize(page, { outer: true })
+  const pictures = async ({ page }, name, show) => {
     for (const look of ['Dark', 'Light']) {
       await theme(page, look)
       for (const [label, width, height] of [
-        ['', ...size],
+        ['', 1280, 800],
         ['-smallest', 800, 640]
       ]) {
-        await app.setWindowSize(page, width, height, { outer: true })
+        await page.setViewportSize({ width, height })
         await page.waitForTimeout(400)
         const done = await show(page)
         await page.screenshot({
@@ -543,7 +772,7 @@ async function playerChoice() {
         })
         await done?.()
       }
-      await app.setWindowSize(page, ...size, { outer: true })
+      await page.setViewportSize({ width: 1280, height: 800 })
     }
   }
   const settingsPart = async (page) => {

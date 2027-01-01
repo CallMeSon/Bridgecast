@@ -97,10 +97,11 @@ function useMouseRelease(): void {
       const el = document.activeElement as HTMLElement | null
       if (el?.closest(RELEASES)) el.blur()
     }
+    // Capture: a press handler may stop the event. The release waits until the press is done.
     const onUp = (e: PointerEvent): void => {
       if (e.pointerType !== 'mouse') return
       byMouse = overlayOpen(document)
-      release()
+      window.setTimeout(release)
     }
     const onFocus = (e: FocusEvent): void => {
       if (!byMouse || !(e.target as Element).closest('[data-slot=select-trigger]')) return
@@ -110,11 +111,11 @@ function useMouseRelease(): void {
     const onKey = (): void => {
       byMouse = false
     }
-    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointerup', onUp, true)
     document.addEventListener('focusin', onFocus)
     document.addEventListener('keydown', onKey, true)
     return () => {
-      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointerup', onUp, true)
       document.removeEventListener('focusin', onFocus)
       document.removeEventListener('keydown', onKey, true)
     }

@@ -144,6 +144,7 @@ const status = (win) => win.evaluate(() => window.api.getUpdateStatus())
     try {
       // A manual check from Settings > About brings the skipped version back.
       await win.click('button.gear')
+      await win.getByTestId('settings-nav-about').click()
       await win.getByTestId('update-check').click()
       await win.getByTestId('update-chip').waitFor({ timeout: 10_000 })
       check(true, 'Check for updates in Settings brings the skipped version back')

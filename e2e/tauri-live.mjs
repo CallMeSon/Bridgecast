@@ -223,7 +223,8 @@ try {
 
   // The clicker switch: on by default, turned off here and on again before the answer arrives.
   await page.click('button.gear')
-  const settings = page.getByTestId('settings-dialog')
+  const settings = page.getByTestId('settings-page')
+  await page.getByTestId('settings-nav-shortcuts').click()
   await holdAnswer('setClicker')
   await settings.getByTestId('settings-global-clicker').click()
   await page.waitForFunction(() => window.__releaseAnswer)
