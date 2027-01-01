@@ -31,6 +31,8 @@ namespace WebBridge
         private CoreWebView2Controller controller;
         private CoreWebView2 core;
         private bool loaded;
+        /// <summary>The newest load, 0 until it starts: the end of an older one says nothing about the page.</summary>
+        private ulong navigation;
         private bool closed;
         private int crashes;
         private string cursor = "default";
@@ -220,6 +222,7 @@ namespace WebBridge
                     e.Cancel = true;
                     return;
                 }
+                navigation = e.NavigationId;
                 loaded = false;
                 EmitStatus("loading", null);
                 EmitNav();
@@ -230,13 +233,13 @@ namespace WebBridge
             };
             core.NavigationCompleted += (_, e) =>
             {
+                if (e.NavigationId != navigation) return;
                 if (e.IsSuccess)
                 {
                     loaded = true;
                     crashes = 0;
                     EmitStatus("ready", null);
-                    InjectCursorScript();
-                    RefreshViewport();
+                    InjectPageScript();
                     probe = null;
                     hungReported = false;
                 }
@@ -309,12 +312,20 @@ namespace WebBridge
         {
             if (!NavigationAllowed(url)) throw new BridgeException("url", "This address cannot be opened.");
             lastUrl = url;
+            navigation = 0; // the load this one breaks off may end before the new one starts
             core.Navigate(url);
         }
 
         public void Reload()
         {
             crashes = 0;
+            // Before the first answer of a site there is no page to reload.
+            if (core.Source == "about:blank")
+            {
+                NavigateTo(lastUrl);
+                return;
+            }
+            navigation = 0;
             core.Reload();
         }
 
@@ -339,7 +350,6 @@ namespace WebBridge
             if (z <= 0) throw new BridgeException("args", "setZoom needs a positive zoom.");
             controller.ZoomFactor = z;
             this.zoom = z;
-            RefreshViewport();
             EmitNav();
         }
 
@@ -352,7 +362,6 @@ namespace WebBridge
             Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, width, height,
                 Native.SWP_NOMOVE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
             controller.Bounds = new Rectangle(0, 0, width, height);
-            RefreshViewport();
         }
 
         public void SetMuted(bool muted)
@@ -399,7 +408,7 @@ namespace WebBridge
 
         public void ReloadAfterSignOut()
         {
-            if (!closed) { crashes = 0; core.Reload(); }
+            if (!closed) Reload();
         }
 
         /// <summary>
@@ -476,45 +485,19 @@ namespace WebBridge
         // ---- page helpers ----
 
         /// <summary>
-        /// The page's CSS viewport (`innerWidth/innerHeight`). DevTools input coordinates use the same
-        /// space as `clientX/clientY`, so a normalized position is simply `nx * innerWidth`.
+        /// The page reports its cursor, and its CSS viewport whenever that changes: DevTools input uses the same
+        /// space as `clientX/clientY`, and a page takes a new window size or zoom only some time after it was set.
         /// </summary>
-        private void RefreshViewport()
-        {
-            if (core == null || closed) return;
-            core.ExecuteScriptAsync("window.innerWidth + ' ' + window.innerHeight")
-                .ContinueWith(t =>
-                {
-                    if (t.Status != TaskStatus.RanToCompletion) { var _ = t.Exception; return; }
-                    try
-                    {
-                        var text = new System.Web.Script.Serialization.JavaScriptSerializer()
-                            .DeserializeObject(t.Result) as string;
-                        if (string.IsNullOrEmpty(text)) return;
-                        var parts = text.Split(' ');
-                        double w, h;
-                        if (parts.Length == 2 &&
-                            double.TryParse(parts[0], System.Globalization.NumberStyles.Float,
-                                System.Globalization.CultureInfo.InvariantCulture, out w) &&
-                            double.TryParse(parts[1], System.Globalization.NumberStyles.Float,
-                                System.Globalization.CultureInfo.InvariantCulture, out h) &&
-                            w > 0 && h > 0)
-                        {
-                            viewportWidth = w;
-                            viewportHeight = h;
-                        }
-                    }
-                    catch { }
-                });
-        }
-
-        private void InjectCursorScript()
+        private void InjectPageScript()
         {
             const string script =
-                "(() => { if (window.__bcCursorHooked) return; window.__bcCursorHooked = true;" +
+                "(() => { if (window.__bcHooked) return; window.__bcHooked = true;" +
+                "const post = (m) => window.chrome.webview.postMessage(m);" +
                 "document.addEventListener('mousemove', (e) => { try {" +
                 "const t = e.target; const c = t && window.getComputedStyle(t).cursor || 'default';" +
-                "window.chrome.webview.postMessage({ cursor: c }); } catch (_) {} }, true); })()";
+                "post({ cursor: c }); } catch (_) {} }, true);" +
+                "const size = () => post({ width: window.innerWidth, height: window.innerHeight });" +
+                "window.addEventListener('resize', size); size(); })()";
             core.ExecuteScriptAsync(script).ContinueWith(t => { var _ = t.Exception; });
         }
 
@@ -524,7 +507,14 @@ namespace WebBridge
             {
                 string json = e.WebMessageAsJson;
                 var m = Io.Parse(json);
-                var c = m != null ? Io.Str(m, "cursor", null) : null;
+                if (m == null) return;
+                double w = Io.Num(m, "width", 0), h = Io.Num(m, "height", 0);
+                if (w > 0 && h > 0)
+                {
+                    viewportWidth = w;
+                    viewportHeight = h;
+                }
+                var c = Io.Str(m, "cursor", null);
                 if (c != null && c != cursor)
                 {
                     cursor = c;
