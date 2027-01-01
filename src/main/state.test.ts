@@ -297,6 +297,19 @@ describe('AppState', () => {
     expect(s).toMatchObject({ deckId: null, index: 0, shown: null })
   })
 
+  it('a removed deck leaves the output although its files are still there', async () => {
+    const lib = new Library(root)
+    const a = lib.createEvent('A')
+    const d = await addDeck(lib, a.id, 1)
+    const app = new AppState(lib)
+    app.dispatch({ type: 'selectDeck', deckId: d })
+    const folder = path.join(root, 'decks', d)
+    fs.cpSync(folder, path.join(src, 'kept'), { recursive: true })
+    lib.removeDeck(a.id, d)
+    fs.cpSync(path.join(src, 'kept'), folder, { recursive: true })
+    expect(app.refresh().shown).toBeNull()
+  })
+
   describe('KV', () => {
     const img = (name: string): string => {
       const p = path.join(src, name)

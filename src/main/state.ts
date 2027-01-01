@@ -288,9 +288,12 @@ export class AppState {
     return this.commit(this.normalize({ ...s, ...pos, airEvent }))
   }
 
-  /** `shown` re-located in its deck (any event), or null when that slide is gone. */
+  /**
+   * `shown` re-located in its deck (any event), or null when that slide is gone. The files of a
+   * removed deck may still be there.
+   */
   private locate(s: ProgramState): ProgramState['shown'] {
-    if (!s.shown) return null
+    if (!s.shown || this.lib.eventOfDeck(s.shown.deckId) === null) return null
     try {
       return locateShown(s.shown, this.lib.getDeck(s.shown.deckId))
     } catch {

@@ -217,6 +217,10 @@ impl AppState {
         let Some(deck_id) = shown.get("deckId").and_then(Value::as_str) else {
             return Value::Null;
         };
+        // The files of a removed deck may still be there.
+        if self.lib.event_of_deck(deck_id).is_none() {
+            return Value::Null;
+        }
         let Ok(deck) = self.lib.get_deck(deck_id) else {
             return Value::Null;
         };
@@ -810,6 +814,22 @@ mod tests {
 
         assert!(after.take_recovery_notice().is_some());
         assert_eq!(after.take_recovery_notice(), None, "a reloaded console repeats it");
+    }
+
+    #[test]
+    fn a_removed_deck_leaves_the_output_before_its_files_are_deleted() {
+        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
+            "slides": [{ "file": "001.png" }] }));
+        let mut st = start(&dir);
+        st.dispatch(json!({ "type": "take", "deckId": DECK, "file": "001.png" }))
+            .expect("take");
+        let folder = st.lib.remove_deck(EVENT, DECK).expect("remove");
+        assert!(folder.exists());
+
+        let (program, changed, _) = st.refresh();
+
+        assert!(changed);
+        assert_eq!(program["shown"], Value::Null);
     }
 
     #[test]
