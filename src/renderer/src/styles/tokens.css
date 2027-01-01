@@ -59,7 +59,6 @@
   --text: var(--color-text-primary);
   --text-2: var(--color-text-secondary);
   --text-3: var(--color-text-tertiary);
-  --focus: var(--color-text-primary);
 }
 
 :root[data-theme='light'] {
@@ -223,7 +222,12 @@ body {
 ::selection {
   background: var(--sel);
 }
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+/* The focus line: 1.5px on the control's own edge, in place of its border, never outside it.
+   .focus-line draws it on the box that stands for a hidden or inner control, .focus-within-line on
+   a boxed field around its input. Filled controls add .focus-gap (main.css). */
+:focus-visible,
+.focus-line,
+.focus-within-line:focus-within {
+  outline: 1.5px solid var(--color-focus-ring);
+  outline-offset: -1.5px;
 }

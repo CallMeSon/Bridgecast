@@ -90,13 +90,13 @@ export const SelectItem = ({
       {(state) => (
         <div
           className={cx(
-            'flex cursor-pointer items-center rounded-md outline-hidden select-none',
+            'flex cursor-pointer items-center rounded-md select-none',
             (state.isFocused ||
               state.isHovered ||
               (state.isSelected && selectionIndicator !== 'checkbox')) &&
               'bg-primary_hover',
             state.isDisabled && 'cursor-not-allowed opacity-50',
-            state.isFocusVisible && 'ring-2 ring-focus-ring ring-inset',
+            state.isFocusVisible && 'focus-line',
 
             // Icon styles
             '*:data-icon:shrink-0 *:data-icon:text-fg-quaternary',

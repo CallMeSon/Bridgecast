@@ -222,12 +222,14 @@ export function AppearanceSection(p: Props): React.JSX.Element {
                 tabIndex={on ? 0 : -1}
                 data-testid={`accent-${id}`}
                 onClick={() => p.onAccent(id)}
-                className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-full border-0 p-0 outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+                className={
+                  'focus-gap inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-full border-0 p-0' +
+                  (on ? ' ring-2 ring-offset-2 ring-offset-bg-primary' : '')
+                }
                 style={{
                   backgroundColor: tokens(id).fill,
                   color: tokens(id).on,
-                  outline: on ? `2px solid ${tokens(id).fill}` : undefined,
-                  outlineOffset: on ? 2 : undefined
+                  ...(on && { '--tw-ring-color': tokens(id).fill })
                 }}
               >
                 {on && <Check className="size-4" aria-hidden="true" />}

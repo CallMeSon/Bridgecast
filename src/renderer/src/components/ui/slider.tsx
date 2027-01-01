@@ -122,7 +122,7 @@ function Slider({
           className={cn(
             'block shrink-0 outline-none',
             THUMB[variant],
-            'has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-[var(--accent)]'
+            'has-[input:focus-visible]:outline-[1.5px] has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus-ring'
           )}
         />
         {children}

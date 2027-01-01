@@ -48,10 +48,10 @@ export function DropdownDestructiveItem({
       {({ isDisabled, isFocused, isFocusVisible }) => (
         <div
           className={cx(
-            'relative flex items-center rounded-md px-2.5 py-2 outline-focus-ring transition duration-100 ease-linear',
+            'relative flex items-center rounded-md px-2.5 py-2 transition duration-100 ease-linear',
             !isDisabled && 'group-hover:bg-primary_hover',
             isFocused && 'bg-primary_hover',
-            isFocusVisible && 'outline-2 -outline-offset-2'
+            isFocusVisible && 'focus-line outline-focus-ring-error'
           )}
         >
           {Icon && (

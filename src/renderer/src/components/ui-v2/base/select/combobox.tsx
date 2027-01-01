@@ -100,11 +100,11 @@ const ComboBoxValue = ({
       {...otherProps}
       className={({ isFocusWithin, isDisabled, isInvalid }) =>
         cx(
-          'relative flex w-full items-center gap-2 rounded-lg bg-bg-primary shadow-xs ring-1 ring-primary outline-hidden transition-shadow duration-100 ease-linear ring-inset',
+          'relative flex w-full items-center gap-2 rounded-lg bg-bg-primary shadow-xs ring-1 ring-primary transition-shadow duration-100 ease-linear ring-inset',
           isDisabled && 'cursor-not-allowed opacity-50',
-          isFocusWithin && 'ring-2 ring-brand',
+          isFocusWithin && 'focus-line',
           isInvalid && 'ring-error_subtle',
-          isInvalid && isFocusWithin && 'ring-2 ring-error',
+          isInvalid && isFocusWithin && 'outline-error',
 
           // Icon styles
           '*:data-icon:shrink-0 *:data-icon:text-fg-quaternary',

@@ -94,7 +94,7 @@ export function KvUploadBlock({
           disabled={isDisabled}
           onClick={onChoose}
           className={cx(
-            'flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed px-2 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
+            'flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed px-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50',
             isDragOver ? dropOverLook : 'border-secondary bg-bg-secondary hover:bg-secondary_hover'
           )}
         >
@@ -111,7 +111,7 @@ export function KvUploadBlock({
           disabled={isDisabled}
           onClick={onChoose}
           className={cx(
-            'flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-lg border-2 border-dashed text-center transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
+            'flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-lg border-2 border-dashed text-center transition-colors disabled:cursor-not-allowed disabled:opacity-50',
             isCompact ? 'p-3' : 'p-4',
             isDragOver ? dropOverLook : 'border-secondary bg-bg-secondary hover:bg-secondary_hover'
           )}
@@ -171,7 +171,7 @@ export function KvUploadBlock({
               title="Remove key visual"
               disabled={isDisabled}
               onClick={onRemove}
-              className="flex size-6 flex-none items-center justify-center rounded-md text-fg-quaternary outline-none hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex size-6 flex-none items-center justify-center rounded-md text-fg-quaternary hover:bg-primary_hover hover:text-fg-quaternary_hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <XClose aria-hidden="true" className="size-4" />
             </button>

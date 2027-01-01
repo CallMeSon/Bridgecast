@@ -36,6 +36,18 @@
   --container-event: 45rem;
 }
 
+/* Filled controls (primary and destructive button, ticked box, switch on): 1px of the page inside
+   the focus line. Unlayered and built on Tailwind's shadow variables, so the control's own ring and
+   shadow stay. */
+:root:not([data-input='mouse']) .focus-gap:focus-visible,
+.focus-line.focus-gap {
+  box-shadow:
+    inset 0 0 0 2.5px var(--color-bg-primary),
+    var(--tw-ring-offset-shadow, 0 0 transparent),
+    var(--tw-ring-shadow, 0 0 transparent),
+    var(--tw-shadow, 0 0 transparent);
+}
+
 @theme inline {
   --color-background: var(--bg);
   --color-foreground: var(--text);
@@ -54,7 +66,6 @@
   --color-destructive: var(--alert-fill);
   --color-border: var(--line-hi);
   --color-input: var(--edge);
-  --color-ring: var(--focus);
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;

@@ -4,10 +4,9 @@ import { cn } from '../../lib/cn'
 
 /** The look, also drawn where the row itself is the control (a menu item). */
 export const SWITCH_TRACK = cn(
-  'peer group/switch relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent p-0 transition-colors duration-150 outline-none select-none',
+  'peer group/switch relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent p-0 transition-colors duration-150 select-none',
   'motion-reduce:transition-none [:root[data-reduce-motion]_&]:transition-none',
   'after:absolute after:-inset-x-3 after:-inset-y-2',
-  'in-[:root:not([data-input=mouse])]:focus-visible:border-ring in-[:root:not([data-input=mouse])]:focus-visible:ring-3 in-[:root:not([data-input=mouse])]:focus-visible:ring-ring/50',
   'data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px]',
   'data-checked:border-[var(--accent-edge)] data-checked:bg-primary data-unchecked:border-input data-unchecked:bg-accent',
   'data-disabled:cursor-not-allowed data-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50'

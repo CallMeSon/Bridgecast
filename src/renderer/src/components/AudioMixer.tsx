@@ -271,7 +271,7 @@ function DeckStrip({
             <Tip content={BOOST_BLOCKED}>
               <button
                 type="button"
-                className="absolute bottom-px left-full flex rounded border-0 bg-transparent p-px text-fg-warning-primary outline-focus-ring focus-visible:outline-2"
+                className="absolute bottom-px left-full flex rounded border-0 bg-transparent p-px text-fg-warning-primary"
                 aria-label={BOOST_BLOCKED}
                 data-testid="mixer-boost-warn"
               >
