@@ -371,10 +371,13 @@ try {
     await search.fill('zzzz')
     await shot(`nothing-${tag}`)
     await search.fill('')
+    // The page redraws a moment after the resize: wait, then use what stands there.
     await page.setViewportSize({ width: 800, height: 640 })
+    await page.getByTestId('settings-part').waitFor()
     await goTo(page, 'appearance', TITLES.appearance)
     await page.screenshot({ path: path.join(shots, `settings-800-${tag}.png`) })
     await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByTestId('settings-nav-appearance').waitFor()
   }
   await back()
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -465,14 +468,14 @@ try {
     () => document.querySelector('[data-testid=tally]')?.textContent === 'LIVE'
   )
   const program = () => page.evaluate(async () => (await window.api.getSession()).state)
-  const at = async (index, what) => {
+  const at = async (index) => {
     await waitForAnswer(
       page,
       async (i) => (await window.api.getSession()).state.shown?.index === i,
       index,
       { timeout: 5000 }
     ).catch(() => {})
-    check((await program()).shown?.index === index, what)
+    return (await program()).shown?.index === index
   }
   const stays = async (key, what) => {
     const was = JSON.stringify(await program())
@@ -480,7 +483,7 @@ try {
     await page.waitForTimeout(400)
     check(JSON.stringify(await program()) === was, what)
   }
-  await at(0, 'the show is on air at slide 1')
+  check(await at(0), 'the show is on air at slide 1')
   const onAir = JSON.stringify(await program())
   await open()
   for (const part of Object.keys(controls)) await goTo(page, part, TITLES[part])
@@ -492,11 +495,11 @@ try {
     'no event tab is marked while Settings is open'
   )
   await page.keyboard.press('PageDown')
-  await at(1, 'PageDown in Settings steps the show on air')
+  check(await at(1), 'PageDown in Settings steps the show on air')
   // A mouse press on the menu does not keep the focus: an arrow steps.
   await goTo(page, 'sound', TITLES.sound)
   await page.keyboard.press('ArrowRight')
-  await at(2, 'an arrow steps after a mouse press on the menu')
+  check(await at(2), 'an arrow steps after a mouse press on the menu')
   // With the keyboard focus in the menu the arrows move there; the page keys still step.
   await page.getByTestId('settings-nav-sound').focus()
   await stays('ArrowDown', 'an arrow does not step while the menu has the keyboard focus')
@@ -507,21 +510,23 @@ try {
     'it moves through the menu'
   )
   await page.keyboard.press('PageUp')
-  await at(1, 'PageUp steps back from the menu')
+  check(await at(1), 'PageUp steps back from the menu')
   await search.click()
   await stays('PageDown', 'PageDown in the search field does not step')
   await goTo(page, 'appearance', TITLES.appearance)
   await page.click('[data-testid=settings-theme] >> text=Dark')
   await page.keyboard.press('ArrowLeft')
-  await at(0, 'an arrow steps after a mouse press on a choice')
+  check(await at(0), 'an arrow steps after a mouse press on a choice')
   check((await checked('settings-theme')) === 'Dark', 'and does not change the choice')
   await goTo(page, 'sound', TITLES.sound)
   await selectOption(monitor, '')
+  // The list hands the focus back to its button after it closes, then the page takes it away.
+  await page.waitForTimeout(300)
   await page.waitForFunction(
     () => !document.activeElement?.closest('[data-slot=select-trigger]')
   )
   await page.keyboard.press('ArrowRight')
-  await at(1, 'an arrow steps after a mouse choice in a list')
+  check(await at(1), 'an arrow steps after a mouse choice in a list')
   await goTo(page, 'appearance', TITLES.appearance)
   await page.getByTestId('settings-reduce-motion').getByRole('switch').focus()
   const motionBefore = await attr('reduceMotion')
