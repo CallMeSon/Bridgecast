@@ -85,8 +85,14 @@ xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:web
 
 `.github/workflows/ci.yml` runs on every non-draft PR to `main` (and by hand, not on push to
 `main`): job `check-windows` first, then job `check` (Linux, xvfb). Both run `check:features`,
-typecheck, unit tests, lint and e2e with fakes. Other workflows: `mac.yml` and
-`mac-bridge.yml` (macOS), `windows-beta.yml`, `nightly.yml` (soak), `site.yml` (web pages).
+typecheck, unit tests, lint and e2e with fakes. Other workflows: `tauri.yml` (the Rust app),
+`dock.yml` (below), `mac.yml` and `mac-bridge.yml` (macOS), `windows-beta.yml`, `nightly.yml`
+(soak), `site.yml` (web pages).
+
+`dock.yml` runs the dock suite with its random walk, which takes 8 minutes: on a PR that changes the
+dock (Electron), every night and by hand (both apps). `tauri.yml` runs the dock suite without the
+walk. The night plays new seeds and opens an issue when it fails; the failed check names its seed,
+and `DOCK_SEED=<n>` plays that one again.
 
 ### Native helpers
 

@@ -1,0 +1,45 @@
+# Builds the Rust (Tauri) app for the end-to-end suites and keeps it as the artifact `tauri-e2e`.
+# Called by tauri.yml and dock.yml.
+name: Tauri build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - run: npm run build:tauri:e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-e2e
+          retention-days: 7
+          path: |
+            target-e2e/debug
+            !target-e2e/debug/.fingerprint
+            !target-e2e/debug/build
+            !target-e2e/debug/deps
+            !target-e2e/debug/examples
+            !target-e2e/debug/incremental
+            !target-e2e/debug/*.pdb
+            !target-e2e/debug/*.lib

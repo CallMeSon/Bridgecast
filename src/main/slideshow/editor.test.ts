@@ -86,9 +86,12 @@ async function save(text: string): Promise<void> {
 
 // The files are copied with real (not faked) disk reads and writes: give them time.
 const realSetTimeout = globalThis.setTimeout
+/** The newest copy of a deck's files into the library. */
+let copied: Promise<unknown>
 const settle = async (ms = EDIT_DEBOUNCE_MS): Promise<void> => {
   await vi.advanceTimersByTimeAsync(ms)
   await new Promise((r) => realSetTimeout(r, 100))
+  await copied.catch(() => {})
   await vi.advanceTimersByTimeAsync(0)
 }
 
@@ -112,6 +115,13 @@ beforeEach(async () => {
       fs.rmSync(file, { force: true })
     }
   )
+  copied = Promise.resolve()
+  const replace = lib.replaceDeckFiles.bind(lib)
+  lib.replaceDeckFiles = (...args) => {
+    const copy = replace(...args)
+    copied = copy
+    return copy
+  }
   const ev = lib.createEvent('E')
   const deck = await lib.addDeck(ev.id, {
     name: 'Keynote',

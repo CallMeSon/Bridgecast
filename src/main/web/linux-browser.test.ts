@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -8,6 +10,7 @@ import {
   SHARED_PROFILE,
   chromeProblem,
   chromeSignInArgs,
+  detectLinuxChrome,
   findLinuxBrowser,
   looksLikeSnap,
   linuxProfileRoot,
@@ -55,6 +58,21 @@ describe('findLinuxBrowser', () => {
 
   it('returns null when nothing is installed', () => {
     expect(finder([])).toBeNull()
+  })
+})
+
+// A sparse file of 1 GiB: on Linux it takes no room, and nobody can read it whole into a string.
+describe.skipIf(process.platform !== 'linux')('detectLinuxChrome', () => {
+  it('reads only the start of a browser file, however big it is (#152, #177)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-browser-'))
+    try {
+      const file = path.join(dir, 'chromium-browser')
+      fs.writeFileSync(file, '#!/bin/sh\nexec snap run chromium "$@"\n')
+      fs.truncateSync(file, 1024 ** 3)
+      expect(detectLinuxChrome({ PATH: dir }).browser).toEqual({ path: file, snap: true })
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
   })
 })
 
