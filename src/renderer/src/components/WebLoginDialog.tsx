@@ -4,6 +4,7 @@ import { GoogleLogo } from './GoogleLogo'
 import { XClose } from './icons'
 import { Button } from './ui-v2/base/buttons/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui-v2/bridgecast/dialog'
+import { FeaturedIcon } from './ui-v2/foundations/featured-icon/featured-icon'
 
 type Step = 'start' | 'waiting' | 'closed' | 'failed'
 
@@ -80,9 +81,13 @@ export function WebLoginDialog({
       >
         <div className="relative flex flex-col items-center gap-6 p-6 text-center">
           <div className="flex flex-col items-center gap-4">
-            <span className="flex size-10 items-center justify-center rounded-[10px] bg-primary text-primary shadow-xs-skeuomorphic ring-1 ring-primary ring-inset">
-              <BrandMark size={24} />
-            </span>
+            <FeaturedIcon
+              size="lg"
+              theme="modern"
+              color="gray"
+              className="size-10 text-primary"
+              icon={<BrandMark size={24} />}
+            />
             <div className="flex flex-col gap-1">
               <DialogTitle>
                 {waiting ? 'Finish in the browser' : 'Log in to your account'}

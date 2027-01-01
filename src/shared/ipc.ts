@@ -8,8 +8,7 @@ import type {
   HeaderButtonId,
   PptImportFormat,
   PptPlayer,
-  Settings,
-  WebAccount
+  Settings
 } from './settings'
 import type { DisplayInfo } from './displays'
 import type { Canvas, DeckFit } from './canvas'

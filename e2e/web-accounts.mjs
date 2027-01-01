@@ -506,11 +506,11 @@ try {
   const withB = await settingsWhen((s) => s.webAccounts.length === 2)
   const accB = withB.webAccounts[1]
   check(
-    accB.name === 'Account 2' && accB.id !== 'default' && withB.webAccount === accB.id,
-    'a further account gets its own folder, "Account 2" and is in use'
+    accB.name === 'Account 1' && accB.id !== 'default' && withB.webAccount === accB.id,
+    'a further account gets its own folder, the first free name and is in use'
   )
   check(
-    (await switcher().locator('[data-avatar]').textContent()) === 'A2',
+    (await switcher().locator('[data-avatar]').textContent()) === 'A1',
     'the avatar shows the first letters of the first and last word'
   )
   await app.setWebLoginUrl(doneUrl('Sienna Hewitt'))

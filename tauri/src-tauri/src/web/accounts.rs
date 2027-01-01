@@ -137,9 +137,11 @@ impl WebLogin {
         };
     }
 
-    /// The folder of a new account. A login that did not finish keeps its own.
+    /// The folder of a new account. Asked again while its window is open, it is the same one; a
+    /// broken-off login leaves its folder to the pending-delete list.
     pub fn new_id(&self, list: &[Value]) -> String {
-        let unsaved = !self.profile.is_empty()
+        let unsaved = self.open
+            && !self.profile.is_empty()
             && self.profile != DEFAULT_WEB_ACCOUNT_ID
             && position(list, &self.profile).is_none();
         if unsaved && !list.is_empty() {
@@ -494,6 +496,8 @@ mod tests {
         assert_ne!(id, "default");
         login.start(&id);
         assert_eq!(login.new_id(&named), id, "the browser opened again");
+        assert!(login.ended(Some(&id)));
+        assert_ne!(login.new_id(&named), id, "nothing of a broken-off login is reused");
         assert_eq!(login.new_id(&[]), "default");
     }
 
