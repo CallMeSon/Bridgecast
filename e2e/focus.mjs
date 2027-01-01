@@ -167,6 +167,7 @@ async function measure(page, name, { scope, outside, tint }, theme, accent) {
 
 async function verify(page, name, target, options = {}) {
   const scope = options.scope ?? target
+  const had = failures.length
   await scope.scrollIntoViewIfNeeded().catch(() => {})
   await page.evaluate(() => document.activeElement?.blur())
   const before = options.reach ? null : await box(scope)
@@ -185,7 +186,8 @@ async function verify(page, name, target, options = {}) {
     Object.assign(clip, { width: b.width + 24, height: b.height + 24 })
     shots[theme].push(decodePng(await page.screenshot({ clip })))
   }
-  console.log(`checked - ${name}`)
+  // Said at once: a later step that cannot find its control would otherwise swallow them.
+  console.log([`checked - ${name}`, ...failures.slice(had)].join('\n  '))
 }
 
 const still = (page) => page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' })
@@ -251,7 +253,8 @@ try {
   const role = (id, r, name, nth = 0) =>
     section(id).getByRole(r, { name, exact: typeof name === 'string' }).nth(nth)
   const label = (t) => t.locator('xpath=ancestor::label[1]')
-  const group = (t) => t.locator('xpath=ancestor::*[@role="group"][1]')
+  // A field draws its line on the input's parent.
+  const field = (t) => t.locator('xpath=..')
 
   for (const [name, text] of [
     ['primary button', 'Open console'],
@@ -278,7 +281,7 @@ try {
     ['number field', role('input', 'textbox', /^Slide delay/)],
     ['search bar', role('input', 'searchbox', 'Search events')]
   ])
-    await verify(page, name, target, { scope: group(target) })
+    await verify(page, name, target, { scope: field(target) })
   await verify(page, 'select', role('select', 'button', /Output display/))
   await verify(page, 'tab', role('tabs', 'tab', /^Recent/))
   const thumb = role('slider', 'slider', 'Default volume')
