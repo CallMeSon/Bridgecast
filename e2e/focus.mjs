@@ -60,6 +60,13 @@ const launch = (env) =>
     }
   })
 
+/** A window this wide does not fit a CI screen at scale 2, so the page is told its size. */
+const view = async (page, width, height) => {
+  const cdp = await page.context().newCDPSession(page)
+  const metrics = { width, height, deviceScaleFactor: 2, mobile: false }
+  await cdp.send('Emulation.setDeviceMetricsOverride', metrics)
+}
+
 const luminance = (rgb) =>
   rgb
     .map((v) => v / 255)
@@ -188,6 +195,7 @@ let app = await launch({ ELECTRON_RENDERER_URL: '' })
 await installConsoleGuard(app)
 try {
   const page = await app.firstWindow()
+  await view(page, 1440, 900)
   await page.waitForSelector('.th')
   await still(page)
   const tab = page.locator('.evtabs .otab-main').first()
@@ -236,7 +244,7 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(url, { waitUntil: 'networkidle' })
-  await page.setViewportSize({ width: 1440, height: 1200 })
+  await view(page, 1440, 1200)
   await page.locator('button:text-is("Light")').first().click()
   await still(page)
   const section = (id) => page.locator(`[data-gallery-section="${id}"]`)
