@@ -749,39 +749,41 @@ try {
   await dispatch({ type: 'goto', index: 1 })
   await until(async () => (await state()).shown?.index === 1, 5000)
   await page.evaluate(() => window.api.setOmt({ enabled: true, name: 'Player', fps: 10 }))
-  // Wait for `minBlocks` new 10 ms PCM blocks so the fake OMT sender's 100-block peak ring buffer
-  // (`KEPT_FRAMES = 100`) reflects only blocks produced after the level change.
-  const readAudioPeak = async (minBlocks) => {
-    const b0 = (await app.getOmtDebug())?.frames?.audioBlocks ?? 0
-    await until(
-      async () => ((await app.getOmtDebug())?.frames?.audioBlocks ?? 0) >= b0 + minBlocks,
-      6000,
-      50
+  const sound = async () => (await app.getOmtDebug())?.frames
+  await until(async () => (await sound())?.audioBlocks > 0, 10_000, 100)
+  // Plays slide 5's clip (a steady tone of about 6 s) at `volume` and gives the level the OMT sender got.
+  // It reads the sender's record of everything since the jump, not the level of the moment: on a
+  // busy runner the jump's answer can come when the clip is over (#261). 0 = no second of sound.
+  const levelSent = async (volume) => {
+    await dispatch({ type: 'goto', index: 1 })
+    await page.evaluate(
+      ([e, d, v]) => window.api.setDeckAudio(e, d, { volume: v, muted: false }),
+      [eventId, anim.id, volume]
     )
-    const f = (await app.getOmtDebug())?.frames
-    return { blocks: (f?.audioBlocks ?? 0) - b0, peak: f?.audioPeak ?? 0 }
+    await until(async () => (await sound()).audioPeak < 0.001, 10_000, 100)
+    const from = (await sound()).audioBlocks
+    await dispatch({ type: 'goto', index: 4 })
+    const level = await until(async () => {
+      const { audioBlocks, audioPeaks } = await sound()
+      const since = audioPeaks.slice(Math.max(0, audioPeaks.length - (audioBlocks - from)))
+      const loud = since.filter((peak) => peak > 0.02)
+      // The middle one of the second 50: the first blocks can still have the level from before.
+      return loud.length >= 100 && loud.slice(50, 100).sort((x, y) => x - y)[25]
+    })
+    return level ?? 0
   }
-  await until(async () => ((await app.getOmtDebug())?.frames?.audioBlocks ?? 0) > 0, 10_000, 100)
-  // Enter slide 5 fresh (no HDMI screenshot in between) so the 5 s AAC clip starts right at t=0.
-  await dispatch({ type: 'goto', index: 4 })
-  await sleep(300)
-  const fullAudio = await readAudioPeak(50)
+  const full = await levelSent(100)
   check(
-    fullAudio.blocks >= 50 && fullAudio.peak > 0.02,
+    full > 0.02,
     'sound of the deck on air reaches the output while second deck is open in advance',
-    `blocks=${fullAudio.blocks}, peak=${fullAudio.peak.toFixed(4)}`
+    `peak=${full.toFixed(4)}`
   )
-  await page.evaluate(
-    ([e, d]) => window.api.setDeckAudio(e, d, { volume: 50, muted: false }),
-    [eventId, anim.id]
-  )
-  // Flush the 100-block (~1 s) peak window plus ramp/pipe latency (~250 ms) -> 130 blocks.
-  const halfAudio = await readAudioPeak(130)
-  const ratio = fullAudio.peak > 0 ? halfAudio.peak / fullAudio.peak : 0
+  const half = await levelSent(50)
+  const ratio = full > 0 ? half / full : 0
   check(
-    halfAudio.blocks >= 130 && ratio >= 0.35 && ratio <= 0.65,
+    ratio >= 0.35 && ratio <= 0.65,
     'at half deck volume the sound reaching the output is half as loud',
-    `half=${halfAudio.peak.toFixed(4)}, full=${fullAudio.peak.toFixed(4)}, ratio=${ratio.toFixed(3)}`
+    `half=${half.toFixed(4)}, full=${full.toFixed(4)}, ratio=${ratio.toFixed(3)}`
   )
   await page.evaluate(
     ([e, d]) => window.api.setDeckAudio(e, d, { volume: 100, muted: false }),

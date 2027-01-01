@@ -6,7 +6,9 @@
 //! back. A target without receivers gets nothing (no encoding for nobody); the count is asked at
 //! every send, so a receiver that connects gets the last frame on the next tick.
 
-use super::binding::{AudioBlock, FakeBinding, FakeStats, LoadError, SenderBinding, VideoFrame};
+use super::binding::{
+    AudioBlock, FakeBinding, FakeStats, KEPT_FRAMES, LoadError, SenderBinding, VideoFrame,
+};
 use super::clock::{Frame, FrameClock};
 use super::ndi::{NdiBinding, ndi_search_dirs};
 use super::omt_lib::OmtBinding;
@@ -368,7 +370,9 @@ pub struct FakeDebug {
     pub last_px: Option<[[u8; 3]; 3]>,
     pub black_after_content: u64,
     pub audio_blocks: u64,
+    /// Peak of the last second, and of each block kept (`KEPT_PEAKS`), oldest first.
     pub audio_peak: f32,
+    pub audio_peaks: Vec<f32>,
     pub last_audio_len: usize,
     pub targets: Vec<FakeTargetDebug>,
 }
@@ -520,9 +524,11 @@ pub fn run_worker(cfg: WorkerConfig, rx: Receiver<WorkerIn>, out: Sender<WorkerO
                         last_px: s.as_ref().and_then(|s| s.last_px),
                         black_after_content: s.as_ref().map_or(0, |s| s.black_after_content),
                         audio_blocks: s.as_ref().map_or(0, |s| s.audio),
-                        audio_peak: s
-                            .as_ref()
-                            .map_or(0.0, |s| s.peaks.iter().copied().fold(0.0, f32::max)),
+                        audio_peak: s.as_ref().map_or(0.0, |s| {
+                            let last_second = s.peaks.iter().rev().take(KEPT_FRAMES);
+                            last_second.copied().fold(0.0, f32::max)
+                        }),
+                        audio_peaks: s.as_ref().map_or_else(Vec::new, |s| s.peaks.clone()),
                         last_audio_len: s.as_ref().map_or(0, |s| s.last_audio_len),
                         targets: Vec::new(),
                     }
