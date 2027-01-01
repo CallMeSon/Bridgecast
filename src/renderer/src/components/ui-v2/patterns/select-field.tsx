@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { FC, ReactElement } from 'react'
 import { Select } from '../base/select/select'
 
 export interface SelectFieldOption {
@@ -14,6 +14,9 @@ export interface SelectFieldProps {
   options: readonly SelectFieldOption[]
   onValueChange(value: string): void
   disabled?: boolean
+  /** `md`: 40 px high, as the search field beside it. */
+  size?: 'sm' | 'md'
+  icon?: FC
   'aria-labelledby'?: string
   'aria-label'?: string
   'data-testid'?: string
@@ -29,13 +32,14 @@ export function SelectField({
   options,
   onValueChange,
   disabled,
+  size = 'sm',
   ...rest
 }: SelectFieldProps): ReactElement {
   return (
     <Select
       {...rest}
       {...{ 'data-slot': 'select-trigger', 'data-value': value }}
-      size="sm"
+      size={size}
       selectedKey={value}
       isDisabled={disabled}
       disabledKeys={options.filter((o) => o.disabled).map((o) => o.value)}

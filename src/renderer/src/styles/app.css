@@ -723,6 +723,12 @@ button.clicker-chip[data-state='taken']:hover {
   color: var(--text-3);
   cursor: default;
 }
+/* Settings is open. */
+.gear[aria-pressed='true'],
+.gear[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-bg-quaternary);
+  color: var(--color-fg-brand-primary);
+}
 /* Update chip: 24px, soft accent fill and accent ink, beside the settings gear. */
 .update-chip {
   display: inline-flex;
@@ -2549,7 +2555,8 @@ footer .empty {
 
 /* Events home: the console stays mounted underneath (nothing on air changes) but cannot be
    reached while Home is up. */
-.app[data-view='home'] > main {
+.app[data-view='home'] > main,
+.app[data-view='settings'] > main {
   visibility: hidden;
 }
 /* Home (event browser): flat page over the console; one centred column. */
@@ -2711,54 +2718,7 @@ button > svg,
 .tour-ring-plain {
   box-shadow: none;
 }
-/* About: the update block sits between the powered-by line and the tour action. */
-.about-update {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  text-align: left;
-}
-.about-update-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.about-update-row [data-slot='button'] {
-  flex: none;
-}
-.about-update-status {
-  flex: 1 1 200px;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  color: var(--text-2);
-}
-.about-update-notes {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.about-update-notes > strong {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
 /* Powered by DigiOH (About): the colour logo on light, the white one on dark. */
-.about-powered {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 16px 0 0;
-  font: 500 12px/1 var(--font-sans);
-  color: var(--text-3);
-}
 .about-digioh {
   display: block;
   width: auto;
