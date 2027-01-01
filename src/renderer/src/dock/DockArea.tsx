@@ -408,6 +408,8 @@ export const DockArea = memo(function DockArea({
     touchedAt: -1,
     // A window resize in progress: when it began, and whether the layout was unmodified then.
     resizeWin: null as { start: number; end: number; cleanBefore: boolean } | null,
+    // What the last settle took for cleanBefore: read by the e2e `why` only.
+    cleanBefore: true,
     restoreGen: 0,
     // Layout changes run one after the other (a pop-out opens later than fromJSON returns).
     chain: Promise.resolve() as Promise<unknown>,
@@ -673,11 +675,12 @@ export const DockArea = memo(function DockArea({
       if (state.rules.running) return
       const live = liveSignature(api)
       const win = state.resizeWin
+      state.cleanBefore = win ? win.cleanBefore : !state.announced.modified
       if (
         live &&
         rebaselineAfterResize({
           hasBaseline: state.baseline !== null,
-          cleanBefore: win ? win.cleanBefore : !state.announced.modified,
+          cleanBefore: state.cleanBefore,
           sizeChanged:
             api.width !== state.baselineSize[0] || api.height !== state.baselineSize[1],
           touchedInWindow: state.touchedAt >= (win?.start ?? 0),
@@ -890,7 +893,10 @@ export const DockArea = memo(function DockArea({
         savedSize: state.baselineSize,
         now: liveSignature(api),
         nowSize: [api.width, api.height],
-        hostSize: size()
+        hostSize: size(),
+        announced: state.announced,
+        touchedAt: state.touchedAt,
+        cleanBefore: state.cleanBefore
       })
       ;(window as unknown as { __dock?: unknown }).__dock = { ...handle, preset, why }
     }
