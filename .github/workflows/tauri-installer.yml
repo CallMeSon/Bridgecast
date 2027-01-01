@@ -23,6 +23,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native/ppt-player -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Checked-out commit
         shell: bash
         run: git log -1 --format='BUILD FROM %H %s'

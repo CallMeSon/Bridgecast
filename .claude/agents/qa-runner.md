@@ -22,7 +22,7 @@ You are an isolated verification subagent. Your job is to get the result of the 
    - Docs & inventory: `npm run verify:docs` (`scripts/check-features.mjs` + `scripts/check-code-map.mjs`)
    - Types & unit tests: `npm run typecheck`, `npx vitest run <targeted files>`, `npm run lint` (full `npm test`: GitHub Actions)
    - Electron E2E: `npm run test:e2e:<suite>` (or `node e2e/<suite>.mjs`)
-   - Tauri E2E (Windows): `node e2e/driver/run-tauri.mjs --no-build <suite>` (build first with `npm run build:tauri:e2e` only if binary is missing or Rust changed); CI: `tauri.yml`
+   - Tauri E2E (Windows): `npm run test:e2e:tauri -- --no-build <suite>` (build first with `npm run build:tauri:e2e` only if binary is missing or Rust changed); CI: `tauri.yml`
    - Rust units: `cd tauri/src-tauri && cargo test --features e2e --lib`
    - Native self-tests: see `.claude/skills/bridgecast-native-bridges/SKILL.md`
 5. **Never paste raw stdout/stderr dumps.** Extract only counts, failures, exact assertions, stack frames, and unallowed console guard errors.

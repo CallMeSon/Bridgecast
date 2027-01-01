@@ -8,7 +8,7 @@
 // writes a 30 s main-process CPU profile after each idle measurement.
 // Renderer MB here grows with every take: Playwright enables the DevTools Network domain, so Blink
 // keeps response bodies. It is not an app leak (docs/superpowers/notes/2026-11-29-performance-pass.md).
-// On Tauri (`node e2e/driver/run-tauri.mjs soak`) the counters come from each page's CDP session,
+// On Tauri (`npm run test:e2e:tauri -- soak`) the counters come from each page's CDP session,
 // the memory of the whole process tree is printed before and after, and the parts that read
 // Electron's main process (deck.json reads, per-process tables, idle) are not run.
 import * as fs from 'node:fs'

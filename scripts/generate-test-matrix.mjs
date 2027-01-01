@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Generates docs/migration/test-matrix.md from:
- * - e2e/*.mjs and e2e/driver/run-tauri.mjs (moved suites)
+ * - e2e/*.mjs and e2e/driver/run-suites.mjs (moved suites)
  * - package.json (test:e2e:ci, test:e2e:all, test:e2e:blocked)
  * - FEATURES.md and docs/features/*.md (all 50 features and all 824 acceptance criteria)
  *
@@ -11,7 +11,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseFeatures, parseIndex } from './check-features.mjs'
-import { MOVED_SUITES } from '../e2e/driver/run-tauri.mjs'
+import { MOVED_SUITES } from '../e2e/driver/run-suites.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
@@ -463,7 +463,7 @@ out.push('')
 out.push('## Shared Driver Architecture & Backend Choice')
 out.push('')
 out.push(
-  '- **Driver layer:** `e2e/driver/` (`index.mjs`, `electron.mjs`, `tauri.mjs`, `png.mjs`, `run-tauri.mjs`). Suites call `launchApp(options)` instead of `launchElectron(options)` and use backend-agnostic methods (`setWindowSize`, `evalInWindow`, `captureWindowPng`, `sampleWindowPixels`, `setFakeDisplays`, `setDispatchError`, etc.) with pure-Node PNG encoding/decoding (`png.mjs`, zero external dependencies).'
+  '- **Driver layer:** `e2e/driver/` (`index.mjs`, `electron.mjs`, `tauri.mjs`, `png.mjs`, `run-suites.mjs`). Suites call `launchApp(options)` instead of `launchElectron(options)` and use backend-agnostic methods (`setWindowSize`, `evalInWindow`, `captureWindowPng`, `sampleWindowPixels`, `setFakeDisplays`, `setDispatchError`, etc.) with pure-Node PNG encoding/decoding (`png.mjs`, zero external dependencies).'
 )
 out.push(
   '- **Chosen Tauri backend: WebView2 CDP (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port> --mute-audio`) + Playwright `chromium.connectOverCDP()` + opt-in localhost Rust control API (`tauri/src-tauri/src/control.rs`, compiled only under `--features e2e`).**'
