@@ -2,7 +2,7 @@
 # stdout: one JSON line {"width":n,"height":n,"notes":[...],"clicks":[n,...],"hidden":[bool,...],"isStatic":bool,"pdf":"<path>"}.
 #   clicks = on-click animation effects per slide; hidden = slide hidden in PowerPoint; isStatic = no animation,
 #   transition or media anywhere; pdf = PDF of the whole deck (hidden slides included), written to <OutDir>\source.pdf.
-# On failure: exit != 0, message on stderr "CODE: detail".
+# On failure: exit != 0, message on stderr "CODE: detail". BUSY and FAILED can pass: the app waits and tries once more.
 param(
   [Parameter(Mandatory = $true)][string]$Path,
   [Parameter(Mandatory = $true)][string]$OutDir,
@@ -11,7 +11,10 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
+# COM: PowerPoint is closing (after the last import), is gone, or has no time for a call.
+$busy = '0x(80010001|8001010A|80010105|80010108|800706BA|800706BE|80080005)'
 function Fail([string]$code, [string]$detail) {
+  if ($detail -match $busy) { $code = 'BUSY' }
   [Console]::Error.WriteLine("${code}: $detail")
   exit 2
 }
@@ -139,6 +142,7 @@ try {
   }
   [Console]::Out.WriteLine(($result | ConvertTo-Json -Compress -Depth 4))
 }
+catch { Fail 'FAILED' ('line {0}: {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message) }
 finally {
   # Close ONLY the presentation this script opened.
   if ($weOpened -and $null -ne $pres) { try { $pres.Close() } catch {} }

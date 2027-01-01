@@ -68,6 +68,7 @@ An array of `EventMeta` (`src/shared/types.ts`):
   "deckIds": ["<deck-uuid>", "…"],
   "sections": [{ "id": "<uuid>", "name": "Part 1", "at": 2 }],
   "kv": "<uuid>.png",
+  "kvName": "Opening.png",
   "canvas": { "width": 3840, "height": 2160 },
   "outputs": { "hdmi": true, "omt": false, "ndi": false },
   "createdAt": 1760000000000,
@@ -77,6 +78,7 @@ An array of `EventMeta` (`src/shared/types.ts`):
 ```
 
 - `sections[].at` is an index into `deckIds`: the section starts before that deck.
+- `kvName` is the name of the file the operator chose; a `kv` from an older version has none.
 - `kv`, `canvas`, `outputs`, timestamps and `archived` are optional.
 - If the file cannot be parsed the app refuses to start that part with a user-facing error
   ("events.json is damaged … restore it from a backup, or delete the file to start over"),

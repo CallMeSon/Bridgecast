@@ -57,8 +57,13 @@ function scriptPath(): string {
   return candidates.find((c) => fs.existsSync(c)) ?? candidates[candidates.length - 1]
 }
 
+/** Failures that stay the same when the import runs again. */
+const LASTING = /^(NOTFOUND|NOAPP|OPEN|EXPORT|INUSE|PASSWORD):/m
+/** PowerPoint needs some seconds to close after the last import. */
+const RETRY_MS = 5000
+
 export function friendlyError(stderr: string): string {
-  const code = /^(NOTFOUND|NOAPP|OPEN|EXPORT|INUSE|PASSWORD):/m.exec(stderr)?.[1]
+  const code = LASTING.exec(stderr)?.[1]
   const lower = stderr.toLowerCase()
   if (code === 'NOTFOUND') return 'File not found. Check the file location, then choose it again.'
   if (code === 'NOAPP')
@@ -74,10 +79,27 @@ export function friendlyError(stderr: string): string {
     return 'This file is open in PowerPoint. Save and close it there, then import again.'
   if (code === 'EXPORT')
     return 'PowerPoint could not export the slides. Make sure the file is not damaged and there is enough disk space, then try again.'
-  return 'PowerPoint import failed. Close the file in PowerPoint, then try again.'
+  const detail = stderr.trim().split(/\r?\n/)[0].slice(0, 200)
+  return `PowerPoint import failed. Close the file in PowerPoint, then try again.${detail && ` (${detail})`}`
 }
 
-function runScript(file: string, outDir: string, width: number): Promise<string> {
+class ScriptError extends Error {
+  constructor(readonly stderr: string) {
+    super(friendlyError(stderr))
+  }
+}
+
+async function runScript(file: string, outDir: string, width: number): Promise<string> {
+  try {
+    return await runScriptOnce(file, outDir, width)
+  } catch (e) {
+    if (!(e instanceof ScriptError) || LASTING.test(e.stderr)) throw e
+    await new Promise((r) => setTimeout(r, RETRY_MS))
+    return runScriptOnce(file, outDir, width)
+  }
+}
+
+function runScriptOnce(file: string, outDir: string, width: number): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'powershell.exe',
@@ -109,7 +131,8 @@ function runScript(file: string, outDir: string, width: number): Promise<string>
             return reject(
               new Error('PowerShell was not found. PowerPoint import is supported on Windows only.')
             )
-          return reject(new Error(friendlyError(String(stderr))))
+          console.error('[import] PowerPoint export failed:', String(stderr).trim())
+          return reject(new ScriptError(String(stderr)))
         }
         resolve(String(stdout))
       }

@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const DECK_NAME_MAX: usize = 120;
@@ -359,6 +359,26 @@ fn same_file(a: &Path, b: &Path) -> bool {
 pub struct StagedReplacement {
     stage: PathBuf,
     slides: Vec<Value>,
+}
+
+/// Deletes the folder of a removed deck. Windows refuses while something still has a file in it
+/// open (a page's last picture, a virus scanner), so it tries for two seconds: not under the
+/// library lock.
+pub fn delete_deck_folder(dir: &Path) -> Result<(), String> {
+    let end = Instant::now() + Duration::from_secs(2);
+    loop {
+        match fs::remove_dir_all(dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                if Instant::now() >= end {
+                    return Err(format!(
+                        "The deck was removed, but its files could not be deleted. Close any program that has them open. ({e})"
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            _ => return Ok(()),
+        }
+    }
 }
 
 impl Drop for StagedReplacement {
@@ -777,6 +797,9 @@ impl Library {
             }
             if obj.get("archived") != Some(&Value::Bool(true)) {
                 obj.remove("archived");
+            }
+            if !obj.get("kvName").is_some_and(Value::is_string) {
+                obj.remove("kvName");
             }
         }
         Ok(arr)
@@ -1527,13 +1550,8 @@ impl Library {
         self.save_events().is_ok()
     }
 
-    /// The outer error means nothing changed. The inner one comes after the event is saved: the
-    /// deck is out of it, but its folder is still on disk.
-    pub fn remove_deck(
-        &mut self,
-        event_id: &str,
-        deck_id: &str,
-    ) -> Result<Result<(), String>, String> {
+    /// Takes the deck out of its event. Answers its folder, for `delete_deck_folder`.
+    pub fn remove_deck(&mut self, event_id: &str, deck_id: &str) -> Result<PathBuf, String> {
         let idx = self.find_event_idx(event_id)?;
         let pos = self.events[idx]
             .get("deckIds")
@@ -1564,13 +1582,7 @@ impl Library {
             return Err(e);
         }
         self.deck_cache.remove(deck_id);
-        let folder = match self.deck_dir(deck_id).map(fs::remove_dir_all) {
-            Ok(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => Err(format!(
-                "The deck was removed, but its files could not be deleted. Close any program that has them open. ({e})"
-            )),
-            _ => Ok(()),
-        };
-        Ok(folder)
+        self.deck_dir(deck_id)
     }
 
     pub fn set_kv(&mut self, event_id: &str, src_path: &str) -> Result<Value, String> {
@@ -1615,47 +1627,36 @@ impl Library {
             let _ = fs::remove_file(&target);
             return Err("The KV file is too large. Use an image of 50 MB or less.".into());
         }
-        let prev = self.events[idx]
-            .get("kv")
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let prev = self.events[idx].clone();
         if let Some(obj) = self.events[idx].as_object_mut() {
             obj.insert("kv".into(), Value::String(file));
+            obj.insert("kvName".into(), json!(name));
         }
         if let Err(e) = self.save_events() {
-            if let Some(obj) = self.events[idx].as_object_mut() {
-                if let Some(old) = prev {
-                    obj.insert("kv".into(), Value::String(old));
-                } else {
-                    obj.remove("kv");
-                }
-            }
+            self.events[idx] = prev;
             let _ = fs::remove_file(&target);
             return Err(e);
         }
-        if let Some(old) = prev {
-            self.remove_kv_file(event_id, &old);
+        if let Some(old) = prev["kv"].as_str() {
+            self.remove_kv_file(event_id, old);
         }
         Ok(self.events[idx].clone())
     }
 
     pub fn clear_kv(&mut self, event_id: &str) -> Result<Value, String> {
         let idx = self.find_event_idx(event_id)?;
-        let prev = self.events[idx]
-            .get("kv")
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
-        if let Some(old) = prev {
+        let prev = self.events[idx].clone();
+        if let Some(old) = prev["kv"].as_str() {
             if let Some(obj) = self.events[idx].as_object_mut() {
                 obj.remove("kv");
+                obj.remove("kvName");
             }
             if let Err(e) = self.save_events() {
-                if let Some(obj) = self.events[idx].as_object_mut() {
-                    obj.insert("kv".into(), Value::String(old));
-                }
+                self.events[idx] = prev;
                 return Err(e);
             }
-            self.remove_kv_file(event_id, &old);
+            self.remove_kv_file(event_id, old);
         }
         Ok(self.events[idx].clone())
     }
@@ -2182,6 +2183,27 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn the_key_visual_keeps_the_name_of_the_chosen_file() {
+        let dir = std::env::temp_dir().join(format!("bc-lib-kv-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let chosen = dir.join("KV test.png");
+        fs::write(&chosen, b"x").unwrap();
+        let mut lib = Library::new(dir.clone()).unwrap();
+        let ev = lib.create_event("Gala", 1795756335169, None).unwrap();
+        let ev_id = ev["id"].as_str().unwrap().to_string();
+        let stored = || Library::new(dir.clone()).unwrap().list_events()[0].get("kvName").cloned();
+
+        let set = lib.set_kv(&ev_id, &chosen.to_string_lossy()).unwrap();
+        assert_eq!(set["kvName"], "KV test.png");
+        assert_ne!(set["kv"], "KV test.png");
+        assert_eq!(stored(), Some(json!("KV test.png")));
+
+        lib.clear_kv(&ev_id).unwrap();
+        assert_eq!(stored(), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_deck_folder_that_cannot_be_deleted_is_reported() {
@@ -2204,10 +2226,18 @@ mod tests {
             .unwrap();
 
         let folder = lib.remove_deck(&ev_id, &deck_id).unwrap();
-
-        assert!(folder.unwrap_err().starts_with("The deck was removed, but"));
         assert_eq!(lib.list_events()[0]["deckIds"], json!([]));
-        drop(held);
+        let error = delete_deck_folder(&folder).unwrap_err();
+        assert!(error.starts_with("The deck was removed, but"));
+
+        // Released a moment later, as by a page's last picture.
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+        });
+        delete_deck_folder(&folder).unwrap();
+        assert!(!folder.exists());
+        release.join().unwrap();
         let _ = fs::remove_dir_all(&dir);
     }
 

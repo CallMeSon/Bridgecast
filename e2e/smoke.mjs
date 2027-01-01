@@ -3073,6 +3073,10 @@ async function canvasAndLevelsChecks(win, tally) {
     t.src.includes('/thumbs/') && t.w <= 320,
     `the KV tile shows a small thumbnail of the KV (${t.w}px wide)`
   )
+  check(
+    await win.getByTestId('kv-block').getByText('kv-fit.png', { exact: true }).isVisible(),
+    'the KV tile names the chosen file'
+  )
   await blur()
   await win.keyboard.press('k')
   await waitTally('KV')

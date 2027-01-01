@@ -1698,7 +1698,7 @@ function App({
       airTag,
       canImport: eventId !== null,
       kvUrl: activeKvUrl,
-      kvName: activeEvent?.kv ?? null,
+      kvName: activeEvent?.kvName ?? null,
       kvOnAir: kvOnAir(program),
       onSetKv: setKv,
       onClearKv: clearKv,

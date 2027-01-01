@@ -74,6 +74,8 @@ export interface EventMeta {
   sections?: SectionMeta[]
   /** File name of the event's KV (key visual) image, if any (see Library.setKv). */
   kv?: string
+  /** Name of the file the operator chose as KV; absent on a KV chosen before this field existed. */
+  kvName?: string
   /** Output canvas for this event; absent = the machine default. */
   canvas?: Canvas
   /** Outputs this event turns on or off when it becomes the output's event; absent = none. */

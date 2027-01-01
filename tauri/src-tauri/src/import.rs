@@ -241,11 +241,9 @@ fn build_export_command(
 /// The operator copy for a failed export (`scripts/export-pptx.ps1` or `ppt-player-host export`,
 /// whose stderr is `CODE: detail`).
 fn friendly_pptx_error(stderr: &str, exporter: PptxExporter) -> String {
-    let code = [
-        "NOTFOUND", "NOAPP", "OLDFORMAT", "OPEN", "EXPORT", "INUSE", "PASSWORD",
-    ]
-    .into_iter()
-    .find(|c| stderr.lines().any(|l| l.starts_with(&format!("{c}:"))));
+    let code = lasting_code(stderr);
+    let detail: String = stderr.trim().lines().next().unwrap_or("").chars().take(200).collect();
+    let detail = if detail.is_empty() { detail } else { format!(" ({detail})") };
     let lower = stderr.to_lowercase();
     let is_player = exporter == PptxExporter::Player;
     match code {
@@ -267,9 +265,16 @@ fn friendly_pptx_error(stderr: &str, exporter: PptxExporter) -> String {
         Some("INUSE") => "This file is open in PowerPoint. Save and close it there, then import again.".into(),
         Some("EXPORT") if is_player => "Could not export the slides. Make sure the file is not damaged and there is enough disk space, then try again.".into(),
         Some("EXPORT") => "PowerPoint could not export the slides. Make sure the file is not damaged and there is enough disk space, then try again.".into(),
-        _ if is_player => "Import failed. Close the file in other programs, then try again.".into(),
-        _ => "PowerPoint import failed. Close the file in PowerPoint, then try again.".into(),
+        _ if is_player => format!("Import failed. Close the file in other programs, then try again.{detail}"),
+        _ => format!("PowerPoint import failed. Close the file in PowerPoint, then try again.{detail}"),
     }
+}
+
+/// The code of a failure that stays the same when the import runs again.
+fn lasting_code(stderr: &str) -> Option<&'static str> {
+    ["NOTFOUND", "NOAPP", "OLDFORMAT", "OPEN", "EXPORT", "INUSE", "PASSWORD"]
+        .into_iter()
+        .find(|c| stderr.lines().any(|l| l.starts_with(&format!("{c}:"))))
 }
 
 fn report_warning(report: &[Value]) -> Option<String> {
@@ -355,6 +360,43 @@ fn output_within(cmd: &mut Command, limit: Duration) -> std::io::Result<Option<O
     }
 }
 
+/// PowerPoint needs some seconds to close after the last import.
+const EXPORT_RETRY_WAIT: Duration = Duration::from_secs(5);
+
+/// Runs the export; once more after `wait` when PowerPoint was closing or busy.
+fn run_export(
+    cmd: &mut Command,
+    exporter: PptxExporter,
+    wait: Duration,
+) -> Result<Output, String> {
+    let (spawn_err, timeout_err) = match exporter {
+        PptxExporter::PowerPoint => (
+            "PowerShell was not found. PowerPoint import is supported on Windows only.",
+            EXPORT_TOO_LONG,
+        ),
+        PptxExporter::Player => (
+            "The slide player could not start. Reinstall Bridgecast.",
+            PLAYER_EXPORT_TOO_LONG,
+        ),
+    };
+    let mut again = exporter == PptxExporter::PowerPoint;
+    loop {
+        let output = output_within(cmd, EXPORT_TIMEOUT)
+            .map_err(|_| spawn_err.to_string())?
+            .ok_or_else(|| timeout_err.to_string())?;
+        if output.status.success() {
+            return Ok(output);
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        eprintln!("[import] export failed: {}", stderr.trim());
+        if !again || lasting_code(&stderr).is_some() {
+            return Err(friendly_pptx_error(&stderr, exporter));
+        }
+        again = false;
+        thread::sleep(wait);
+    }
+}
+
 /// PowerPoint import (Windows): either `scripts/export-pptx.ps1` (PowerPoint COM) or
 /// `ppt-player-host export` (Bridgecast player). Both write `_export/*.png` and print one JSON
 /// line, so everything after running the program stays one path.
@@ -372,25 +414,7 @@ fn export_pptx_windows(
     };
     fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
     let mut cmd = build_export_command(exporter, &tool, file, out_dir);
-    let spawn_err = match exporter {
-        PptxExporter::PowerPoint => {
-            "PowerShell was not found. PowerPoint import is supported on Windows only."
-        }
-        PptxExporter::Player => "The slide player could not start. Reinstall Bridgecast.",
-    };
-    let timeout_err = match exporter {
-        PptxExporter::PowerPoint => EXPORT_TOO_LONG,
-        PptxExporter::Player => PLAYER_EXPORT_TOO_LONG,
-    };
-    let output = output_within(&mut cmd, EXPORT_TIMEOUT)
-        .map_err(|_| spawn_err.to_string())?
-        .ok_or_else(|| timeout_err.to_string())?;
-    if !output.status.success() {
-        return Err(friendly_pptx_error(
-            &String::from_utf8_lossy(&output.stderr),
-            exporter,
-        ));
-    }
+    let output = run_export(&mut cmd, exporter, EXPORT_RETRY_WAIT)?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let line = stdout
         .trim_start_matches('\u{feff}')
@@ -726,8 +750,8 @@ mod tests {
                 .contains("open in PowerPoint")
         );
         assert!(
-            friendly_pptx_error("something else", PptxExporter::PowerPoint)
-                .starts_with("PowerPoint import failed")
+            friendly_pptx_error("FAILED: line 71: no\r\n", PptxExporter::PowerPoint)
+                .ends_with("then try again. (FAILED: line 71: no)")
         );
 
         assert_eq!(
@@ -753,6 +777,39 @@ mod tests {
             friendly_pptx_error("OPEN: corrupt", PptxExporter::Player)
                 .contains("Close the file in other programs")
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_export_runs_once_more_only_when_powerpoint_was_closing_or_busy() {
+        let dir = std::env::temp_dir().join(format!("bc-export-{}", Uuid::new_v4()));
+        // (what the script says, how often it fails, runs, works)
+        for (i, (error, fails, runs, works)) in [
+            ("BUSY: The RPC server is unavailable.", 1, 2, true),
+            ("FAILED: line 71: no", 9, 2, false),
+            ("PASSWORD: x", 9, 1, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dir = dir.join(i.to_string());
+            fs::create_dir_all(&dir).unwrap();
+            let script = dir.join("export.ps1");
+            fs::write(
+                &script,
+                format!(
+                    "Add-Content \"$PSScriptRoot\\runs\" 'run'\n\
+                     if (@(Get-Content \"$PSScriptRoot\\runs\").Count -le {fails}) {{ [Console]::Error.WriteLine('{error}'); exit 2 }}"
+                ),
+            )
+            .unwrap();
+            let mut cmd = build_export_command(PptxExporter::PowerPoint, &script, &dir, &dir);
+            let result = run_export(&mut cmd, PptxExporter::PowerPoint, Duration::ZERO);
+            assert_eq!(result.is_ok(), works, "{error}");
+            let ran = fs::read_to_string(dir.join("runs")).unwrap();
+            assert_eq!(ran.lines().count(), runs, "{error}");
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

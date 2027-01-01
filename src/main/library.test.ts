@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { spawn, type ChildProcess } from 'child_process'
 import { randomUUID } from 'crypto'
+import { once } from 'events'
 import { Library } from './library'
 import { DECK_NAME_MAX, type DeckMeta, type EventMeta, type EventSummary } from '../shared/types'
 import { orderItems } from '../shared/sections'
@@ -392,6 +394,34 @@ describe('Library', () => {
     expect(() => new Library(root)).toThrow(/events\.json is damaged/)
   })
 
+  it.runIf(process.platform === 'win32')(
+    'removeDeck waits for a program that still uses the folder',
+    async () => {
+      const lib = new Library(root)
+      const ev = lib.createEvent('E')
+      const held = async (id: string, ms: number): Promise<ChildProcess> => {
+        // Windows never deletes the folder that a process runs in.
+        const child = spawn(
+          process.execPath,
+          ['-e', `process.stdout.write('in'); setTimeout(() => {}, ${ms})`],
+          { cwd: path.join(root, 'decks', id) }
+        )
+        await once(child.stdout, 'data')
+        return child
+      }
+      const short = await lib.addDeck(ev.id, deckInput(1))
+      await held(short.id, 100)
+      lib.removeDeck(ev.id, short.id)
+      expect(fs.existsSync(path.join(root, 'decks', short.id))).toBe(false)
+
+      const long = await lib.addDeck(ev.id, deckInput(1))
+      const child = await held(long.id, 30_000)
+      expect(() => lib.removeDeck(ev.id, long.id)).toThrow(/^The deck was removed, but its files/)
+      expect(lib.listEvents()[0].deckIds).toEqual([])
+      child.kill()
+      await once(child, 'exit')
+    }
+  )
   it('removeDeck deletes folder and id', async () => {
     const lib = new Library(root)
     const ev = lib.createEvent('E')
@@ -419,6 +449,18 @@ describe('Library', () => {
       expect(fs.readdirSync(kvDir(ev.id))).toEqual([r.kv])
       expect(new Library(root).listEvents()[0].kv).toBe(r.kv)
       expect(lib.listEvents()[0].kv).toBe(r.kv)
+    })
+
+    it('keeps the name of the chosen file with the KV, and drops it with the KV', () => {
+      const lib = new Library(root)
+      const ev = lib.createEvent('E')
+      const stored = (): string | undefined => new Library(root).listEvents()[0].kvName
+      expect(lib.setKv(ev.id, img('KV test.png')).kvName).toBe('KV test.png')
+      expect(stored()).toBe('KV test.png')
+      lib.setKv(ev.id, img('Other.png'))
+      expect(stored()).toBe('Other.png')
+      expect(lib.clearKv(ev.id).kvName).toBeUndefined()
+      expect(stored()).toBeUndefined()
     })
 
     it('serves a small KV thumbnail made on first request, removed with its KV', async () => {
