@@ -1067,7 +1067,8 @@ fn hold_waits_until_start_then_plays_from_zero() {
     let pic0 = shm.number();
     assert!(pic0 >= 1, "first picture must exist before open answers");
     let mut pipe = connect_audio_pipe(open["audioPipe"].as_str().unwrap());
-    let _ = host.drain_events();
+    // The event of the first picture follows the answer to `open`.
+    host.next_event(t, |e| e["event"] == "picture").expect("event of the first picture");
 
     let held_audio = read_f32_samples(&mut *pipe, 14_400); // 300 ms while held
     let max_held = held_audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
