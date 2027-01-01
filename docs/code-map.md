@@ -180,6 +180,7 @@ Short file names in this section are in `src/renderer/src/`.
 | `src/renderer/src/stage.ts`                                            | Canvas stage rectangle math                                                                 |
 | `src/renderer/src/theme.ts` / `appearance.ts`                          | Theme and accent application                                                                |
 | `src/renderer/src/web-pages.ts` / `stream.ts` / `stream-capture.ts`    | Web page and capture hooks                                                                  |
+| `src/renderer/src/black-picture.ts`                                    | Keeps the slide's still on air until the slide show is painted (both apps)                  |
 | `src/renderer/src/slideshow.ts` / `slideshow-sound.ts` / `lo-sound.ts` | Native playback and sound hooks                                                             |
 | `src/renderer/src/audio.ts` / `output-audio.ts` / `pcm-ring.ts`        | Audio setup, gain/limiter chain, PCM ring                                                   |
 | `src/renderer/src/mixer-model.ts`                                      | Audio mixer view model                                                                      |

@@ -16,6 +16,7 @@ export class FakeEngine implements SlideShowEngine {
   private shutdownHangs = false
   private clicksOverride = new Map<string, number[]>()
   private automatic = new Map<string, { indexes: number[]; stuck: boolean }>()
+  private running = new Set<string>()
   private live = new Set<string>()
   /** Highest number of sessions open at the same time. */
   maxOpen = 0
@@ -56,6 +57,10 @@ export class FakeEngine implements SlideShowEngine {
    */
   setAutomatic(deckId: string, indexes: number[], stuck = false): void {
     this.automatic.set(deckId, { indexes, stuck })
+  }
+  /** An animation is running: like PowerPoint, the deck's next Next only ends it. */
+  runAnimation(deckId: string): void {
+    this.running.add(deckId)
   }
   /** The show moves by itself (auto advance, After Previous, a click in the window). */
   report(deckId: string, index: number, step: number): void {
@@ -148,6 +153,7 @@ export class FakeEngine implements SlideShowEngine {
       windowId: fakeWindowId(deckId),
       next: async () => {
         await guard(`next:${deckId}`)
+        if (this.running.delete(deckId)) return { index, step }
         if (step < clicks(index)) step++
         else {
           let i = index + 1
@@ -158,6 +164,7 @@ export class FakeEngine implements SlideShowEngine {
           }
         }
         emit()
+        return { index, step }
       },
       prev: async () => {
         await guard(`prev:${deckId}`)
@@ -174,6 +181,7 @@ export class FakeEngine implements SlideShowEngine {
           }
         }
         emit()
+        return { index, step }
       },
       goto: async (i: number) => {
         await guard(`goto:${deckId}:${i}`)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { StreamLayerProps } from '../../src/renderer/src/components/StreamLayer'
+import { awaitPainted } from '../../src/renderer/src/black-picture'
 import { painter, type Paint } from './painter'
 
 /** What WebView2 adds to a page for memory that it shares with the app. */
@@ -30,7 +31,7 @@ interface SharedMemoryHost {
  *
  * As in Electron's StreamLayer, the layer goes on screen with its first picture, and under Freeze
  * and HOLD the canvas keeps its last one. While there is none the poster shows (never black), and
- * the app is asked again until the layer goes away.
+ * the app is asked again until the layer goes away. A slide show that is not painted yet has none.
  *
  * A web page has the Canvas's shape, except between a Canvas change and the page's first picture at
  * the new size: `contain` keeps the last picture whole until then, not stretched.
@@ -80,6 +81,11 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     let paint: Paint | null = null
     let answer: Int32Array<ArrayBuffer> | null = null
     let pictures: { id: number; memory: ArrayBuffer; width: number; height: number } | null = null
+    const painted = awaitPainted(
+      id,
+      () => latest.current.poster,
+      () => !signal.aborted && onPicture()
+    )
     /** A message that came before the memory it is about. */
     let early: string | null = null
 
@@ -128,7 +134,10 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
       const size = width * height * 4
       const bgra = new Uint8Array(memory, Number(place) * size, size)
       const held = latest.current.paused
-      if (held || (paint ??= painter(el))(bgra, width, height)) onPicture()
+      if (held) onPicture()
+      else if ((paint ??= painter(el))(bgra, width, height)) {
+        if (source !== 'desktop' || painted(el)) onPicture()
+      }
       answer[0] = Number(number)
     }
     host.addEventListener('message', (e) => show(e.data), { signal })

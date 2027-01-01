@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OutputAudio } from '../output-audio'
-import { openCropped, openStream, usesDisplayMedia, type StreamSourceKind } from '../stream'
+import {
+  openCropped,
+  openStream,
+  playFirstFrame,
+  usesDisplayMedia,
+  type StreamSourceKind
+} from '../stream'
+import { showPainted } from '../black-picture'
 import { StreamCapture, type CaptureView } from '../stream-capture'
 import { cropStyle, type CropRect } from '../../../shared/crop'
 
@@ -77,6 +84,10 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
             : null,
           (rect) => setCrop({ key: `${source}:${id}`, rect })
         ),
+      play: async (v, stream) => {
+        await playFirstFrame(v, stream)
+        if (source === 'desktop') await showPainted(v, id, () => p().poster)
+      },
       paused: () => p().paused,
       sound: (stream) => {
         const a = p().audio

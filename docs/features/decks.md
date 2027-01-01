@@ -72,6 +72,7 @@
   - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
   - AC-023.12 (Windows) Given a native slide at step 0 that has an animation that starts by itself, one Back shows the previous shown slide and stays there, with every click built when the show has been through it. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
   - AC-023.13 (Windows) Given the slide show changes several times quickly and then stops, then every output ends on the last picture and keeps it; in the Rust app the output window has it within 200 ms of the last change. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
+  - AC-023.14 Given a native deck taken before its slide show is ready, at any slide, then it plays as images and the slide show takes over at the start of that slide, so that the next Next plays its first animation. After a Next, a Back or a jump made meanwhile, after a crash or hang, and after Resume PowerPoint the slide stays fully built. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
@@ -88,6 +89,7 @@
   - 2026-10-31 implemented, verified on Linux with a fake engine only
   - 2026-12-05 cursor-free capture through a mirror window (plan 2026-12-05-ppt-mirror-capture.md)
   - 2026-12-11 Bridgecast's own copy of the slide show sound and its controls limited (F-018, F-019)
+  - 2027-01-01: a deck taken before PowerPoint was ready goes back to the start of its slide once PowerPoint is ready; until now the slide stayed fully built and its animations were lost (owner yes, #153).
 
 ### F-024 PowerPoint fallback (never black, never desktop)
 
@@ -103,6 +105,7 @@
   - AC-024.7 Given the Resume button, labelled "Resume <program>" (Resume PowerPoint on Windows, Resume LibreOffice on Linux), it is enabled only once the deck's slide show session is open again; until then it stays focusable with aria-disabled and the hint "Resume <program> is available when the slide show is ready." [none]
   - AC-024.8 Given the pointer-free mirror capture failed, the warning "PowerPoint can't be captured without the pointer on this PC. The output shows the slide images." appears and the output shows the PNG. [none]
   - AC-024.9 Given the slide show window cannot be captured, the output shows the slide's PNG with "The slide show window cannot be captured. The output shows still slides." [none]
+  - AC-024.10 Given the slide show window is captured black although the slide is not (Windows has not painted it yet), the slide's PNG stays on the output until the capture shows something. A black picture goes on air only on a black slide, or while clicks still have to bring the slide's content. [none]
 - Code: src/main/slideshow/manager.ts, src/main/slideshow/engine.ts, src/main/slideshow/fake-engine.ts, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
@@ -110,6 +113,8 @@
   - e2e/native.mjs › "after the crash the output shows the same slide's PNG"
   - tauri/src-tauri/src/slideshow/frames.rs
   - e2e/tauri-stream.mjs › "a slide show whose capture ended shows its slide"
+  - e2e/tauri-stream.mjs › "a black first picture does not replace the slide"
+  - src/renderer/src/black-picture.test.ts
   - e2e/native.mjs › "the slide show returns to native on the same slide"
 - Manual: docs/test-checklist.md › "Putar PPT asli (native slideshow)"
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md

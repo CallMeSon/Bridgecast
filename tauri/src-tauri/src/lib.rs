@@ -1951,7 +1951,7 @@ async fn stream_open(
         return Err("This window shows no live picture.".into());
     }
     let is_web = source == "tab";
-    let (made_by_test, web, slideshow) = {
+    let (made_by_test, web, show, slideshow) = {
         let mut guard = lock_state(&st)?;
         #[cfg(feature = "e2e")]
         let made_by_test = guard.fake_streams.contains(&deck_id);
@@ -1967,11 +1967,16 @@ async fn stream_open(
                 .unwrap_or_else(|| guard.web_url.clone());
             return Ok(Some(page_url));
         }
+        let show = guard.slideshow.clone();
         // Only the real PowerPoint has a window to capture.
-        (made_by_test, web, guard.slideshow.clone().filter(|_| guard.powerpoint.is_some()))
+        (made_by_test, web, show.clone(), show.filter(|_| guard.powerpoint.is_some()))
     };
     let frames = Arc::clone(&frames);
     tauri::async_runtime::spawn_blocking(move || {
+        let end = Instant::now() + Duration::from_secs(2);
+        while show.as_ref().is_some_and(|s| s.moving(&deck_id)) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         frames.open(&deck_id, window.label(), &stream)?;
         if !made_by_test && (is_web || !frames.has_pictures(&deck_id)) {
             // A page may still be opening when the first window asks.
