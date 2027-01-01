@@ -78,6 +78,7 @@
 - Changed:
   - 2026-10-30 default theme follows the OS; accent colour selectable
   - 2026-12-05 the header has no Light/Dark switch; the theme lives in Settings
+  - 2027-01-01 (owner) one thin keyboard focus line on the control's own edge, the same for every control
 
 ### F-043 Dockable layout
 - Status: active

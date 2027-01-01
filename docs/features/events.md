@@ -64,7 +64,7 @@
     [auto: smoke › "at 800 px a select replaces the tabs"]
     [auto: smoke › "at 800 px the word Bridgecast is hidden, the select keeps 90 px and nothing covers New"]
     [auto: smoke › "keys in the event select leave the Program and the event alone"]
-  - AC-035.22 Given an event tab reached with Tab, then one line goes round the whole tab, its name
+  - AC-035.32 Given an event tab reached with Tab, then one line goes round the whole tab, its name
     and end mark together: 1.5 px, radius 8, 36 px high, as wide as the underline.
     [auto: focus › "every kind of control shows the focus line on its own edge"]
 - Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/components/EventSelect.tsx, src/renderer/src/components/AirMark.tsx, src/renderer/src/components/header-room.ts, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
@@ -86,6 +86,7 @@
   - 2026-12-11 header buttons can be hidden, On/Off words removed from the chips; approved by owner
   - 2026-12-28 (owner) tabs that are not selected have a surface of their own instead of looking switched off
   - 2026-12-31 (owner) underline tabs, one on-air mark in the place of the ×, the header's buttons make room for the names, a select below 1024 px (replaces the 2026-12-28 surfaces)
+  - 2027-01-01 (owner) the keyboard focus line of a tab goes round the whole tab, thin, and the tabs sit 4 px apart
 
 ### F-036 Home
 - Status: active
