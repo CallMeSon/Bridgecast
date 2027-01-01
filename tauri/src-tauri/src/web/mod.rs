@@ -155,7 +155,7 @@ pub trait WebDeps: Send + Sync + 'static {
     fn name_deck(&self, _deck_id: &str, _name: &str) {}
     /// Stores a PNG of the page as the deck's slide (thumbnail, poster, Up next).
     fn save_snapshot(&self, _deck_id: &str, _png: &[u8]) {}
-    /// The login window gained or lost OS focus (counts as a Bridgecast window for clicker focus).
+    /// A window of the helper gained or lost OS focus (counts as a Bridgecast window for the clicker).
     fn login_focus(&self, _focused: bool) {}
 }
 
@@ -613,7 +613,6 @@ impl WebHost {
                 self.deps.login_focus(focused);
             }
             PageEvent::LoginClosed(profile) => {
-                self.deps.login_focus(false);
                 // Reload pages of this account that are not on air so they pick up the new login.
                 let reload_ids: Vec<String> = self
                     .inner
@@ -1997,7 +1996,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn login_window_focus_reports_and_clears_on_close_or_helper_exit() {
+    fn helper_window_focus_stays_with_a_popup_of_a_closed_login_and_ends_with_the_helper() {
         let deps = TestDeps::new();
         let engine = FakeEngine::new();
         let host = WebHost::new(deps.clone(), engine.clone());
@@ -2005,9 +2004,6 @@ pub(super) mod tests {
         engine.emit_login_focus(true);
         assert!(deps.login_focused.load(Ordering::SeqCst));
         engine.emit_login_closed("default");
-        assert!(!deps.login_focused.load(Ordering::SeqCst));
-
-        engine.emit_login_focus(true);
         assert!(deps.login_focused.load(Ordering::SeqCst));
         host.on_engine(PageEvent::Exited);
         assert!(!deps.login_focused.load(Ordering::SeqCst));

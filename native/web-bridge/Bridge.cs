@@ -36,13 +36,41 @@ namespace WebBridge
         bool draining;
         /// <summary>busyState: (startMs &lt;&lt; 1) | isLong; 0 when idle. The reader thread reads it for ping.</summary>
         long busyState;
+        /// <summary>The command that runs, for the log line of a hang; null when idle.</summary>
+        volatile string running;
+        bool hangLogged;
         /// <summary>
         /// A cold WebView2 can need more than the shared 20 s for `open`. The app waits 60 s for it, so
         /// a stuck one is still found (50 s, then 3 s for a ping) before the app gives up on the page.
         /// </summary>
         const long OpenExtraMs = 30000;
 
-        internal Bridge(string userData) { this.userData = userData; }
+        /// <summary>Browser processes of the pages and the login window: a pop-up is a window of one of them.</summary>
+        readonly HashSet<uint> browsers = new HashSet<uint>();
+        readonly System.Windows.Forms.Timer focusTimer = new System.Windows.Forms.Timer { Interval = 100 };
+        static readonly uint Self = (uint)Process.GetCurrentProcess().Id;
+        bool? focused;
+
+        internal Bridge(string userData)
+        {
+            this.userData = userData;
+            focusTimer.Tick += (_, __) => ReportFocus();
+            focusTimer.Start();
+        }
+
+        /// <summary>
+        /// The app's background clicker pauses while the operator types in any window of this helper. Asked for
+        /// again and again, as Windows has no event for the focus that leaves a closed window for nothing.
+        /// </summary>
+        void ReportFocus()
+        {
+            uint pid;
+            Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid);
+            bool now = pid == Self || browsers.Contains(pid);
+            if (now == focused) return;
+            focused = now;
+            Io.Event("loginFocus", new Dictionary<string, object> { { "focused", now } });
+        }
 
         // ---- reader thread ----
 
@@ -80,8 +108,29 @@ namespace WebBridge
             long st = Interlocked.Read(ref busyState);
             long since = st >> 1;
             bool longCmd = (st & 1) != 0;
-            if (!PingPolicy.ShouldAnswer(Clock.ElapsedMilliseconds, since, longCmd, WindowsAlive())) return;
+            if (!PingPolicy.ShouldAnswer(Clock.ElapsedMilliseconds, since, longCmd, WindowsAlive()))
+            {
+                LogHang();
+                return;
+            }
             Io.Reply(id, new Dictionary<string, object> { { "busy", since != 0 } });
+        }
+
+        /// <summary>
+        /// The app replaces a helper that does not answer, and cannot know why: its own wait for the command may be
+        /// over. One line in the app's web.log, with the name of the command only, never an address.
+        /// </summary>
+        void LogHang()
+        {
+            if (hangLogged) return;
+            hangLogged = true;
+            try
+            {
+                File.AppendAllText(
+                    Path.Combine(Path.GetDirectoryName(userData), "web.log"),
+                    DateTime.UtcNow.ToString("o") + " web helper does not answer; running: " + (running ?? "nothing") + "\n");
+            }
+            catch (Exception e) { Io.Log("web.log: " + e.Message); }
         }
 
         /// <summary>Liveness without the UI thread: no page window is hung (SendMessageTimeout, no WebView2 call).</summary>
@@ -148,9 +197,14 @@ namespace WebBridge
             bool isLong = r.Cmd == "open" || r.Cmd == "openLogin" || r.Cmd == "signOut" || r.Cmd == "setLevel";
             bool needsCold = r.Cmd == "open" || r.Cmd == "openLogin" || r.Cmd == "signOut";
             long start = Clock.ElapsedMilliseconds + 1 + (needsCold ? OpenExtraMs : 0);
+            running = r.Cmd + " since " + DateTime.UtcNow.ToString("o");
             Interlocked.Exchange(ref busyState, (start << 1) | (isLong ? 1L : 0L));
             try { await Answer(r); }
-            finally { Interlocked.Exchange(ref busyState, 0); }
+            finally
+            {
+                Interlocked.Exchange(ref busyState, 0);
+                running = null;
+            }
         }
 
         /// <summary>Runs the command and sends its reply; a failure is a reply too.</summary>
@@ -232,6 +286,7 @@ namespace WebBridge
             pageProfile[deckId] = profile;
 
             uint pid = page.BrowserPid;
+            if (pid != 0) browsers.Add(pid);
             var res = new Dictionary<string, object>
             {
                 { "windowId", page.WindowId },
@@ -258,6 +313,7 @@ namespace WebBridge
                 "--disable-renderer-backgrounding " +
                 "--disable-backgrounding-occluded-windows");
             env = await CoreWebView2Environment.CreateAsync(null, folder, options);
+            env.BrowserProcessExited += (_, e) => browsers.Remove(e.BrowserProcessId); // Windows gives the number to another program
             envs[folder] = env;
             return env;
         }
@@ -322,11 +378,9 @@ namespace WebBridge
                     try { envs.Remove(Profiles.Folder(userData, p)); } catch { }
                 }
                 if (emit) Io.Event("loginClosed", new Dictionary<string, object> { { "profile", p } });
-            }, focused =>
-            {
-                Io.Event("loginFocus", new Dictionary<string, object> { { "focused", focused } });
             });
             loginWindow = win;
+            browsers.Add(win.BrowserPid);
             return new Dictionary<string, object>
             {
                 { "windowId", win.WindowId },

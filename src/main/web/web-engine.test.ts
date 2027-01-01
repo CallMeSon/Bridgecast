@@ -365,6 +365,15 @@ describe('WebBridgeEngine', () => {
     })
   })
 
+  it('reports the focus of its windows, and that it is gone with the helper', async () => {
+    const focus: boolean[] = []
+    make({ onFocus: (focused) => focus.push(focused) })
+    await engine.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
+    child.send({ event: 'loginFocus', focused: true })
+    child.exit(1)
+    expect(focus).toEqual([true, false])
+  })
+
   describe('shutdown', () => {
     it('closes stdin, waits for the exit and emits no exited', async () => {
       let exited = 0

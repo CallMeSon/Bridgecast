@@ -47,7 +47,7 @@ Requests (the reply carries the same `id`):
 | `snapshot` | `deckId` | `{png}` (base64 PNG of the page, no window frame, no cursor); runs beside the other commands, so none waits for it |
 | `signOut` | `profile` | `{}` (clears cookies, storage and cache through WebView2 even when no page of that profile is open; fails with an error message if clearing fails) |
 | `close` | `deckId` | `{}` |
-| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, `open`, `openLogin` or `signOut` runs for more than 50 s, or `setLevel` for more than 20 s |
+| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, `open`, `openLogin` or `signOut` runs for more than 50 s, or `setLevel` for more than 20 s. The first one leaves a line in `<userData>/web.log` with the name of the command that runs |
 
 Replies are `{id, ok:true, ...}` or `{id, ok:false, code, message}`.
 
@@ -57,7 +57,7 @@ Events:
 - `status {deckId, status: "loading"|"ready"|"error", message?}`
 - `crashed {deckId}`
 - `app {pid}` (the WebView2 browser process)
-- `loginFocus {focused}` (the login window gained or lost OS focus, so the background clicker pauses while typing)
+- `loginFocus {focused}` (a window of this helper has the focus: the login window or a pop-up of a page, so the background clicker pauses while typing; also sent once at the start)
 - `loginClosed {profile}` (the operator closed the login window; carries no URL, title or credential data)
 - `exited` (the helper is leaving)
 

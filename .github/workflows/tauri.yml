@@ -148,6 +148,11 @@ jobs:
           path: target-e2e/debug
       - run: npm ci
       - run: npm run build:web-bridge:win
+      - name: E2E web helper
+        timeout-minutes: 5
+        env:
+          PPT_QUIET_E2E: '0'
+        run: node e2e/web-helper.mjs
       - name: E2E web page and Canvas
         timeout-minutes: 5
         env:

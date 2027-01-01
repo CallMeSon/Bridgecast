@@ -102,6 +102,8 @@ interface WebBridgeEngineOptions {
   exists?: (file: string) => boolean
   /** Called when the helper cannot start. */
   onStartFailure?: (message: string) => void
+  /** A window of the helper (a pop-up of a page) gained or lost the focus. */
+  onFocus?: (focused: boolean) => void
   /** How long shutdown waits for the helper to exit before killing it. */
   shutdownMs?: number
 }
@@ -220,6 +222,7 @@ export class WebBridgeEngine implements WebPageEngine {
     )
     if (this.live === live) this.live = null
     this.zooms.clear()
+    this.opts.onFocus?.(false)
     if (startFailure) {
       console.error('[web-bridge] start failed:', reason)
       this.startError = WEB_HELPER_START_FAILED
@@ -253,6 +256,7 @@ export class WebBridgeEngine implements WebPageEngine {
       if (typeof e.deckId !== 'string') return
       for (const cb of this.crashCbs) cb(e.deckId)
     }
+    if (e.event === 'loginFocus') this.opts.onFocus?.(e.focused === true)
     if (e.event === 'hung') {
       if (typeof e.deckId !== 'string') return
       for (const cb of this.hungCbs) cb(e.deckId)

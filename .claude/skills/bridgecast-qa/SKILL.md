@@ -24,7 +24,7 @@ Pick the targeted suites for the feature area you touched instead of running `sm
 | `output.md` | `smoke.mjs`, `network.mjs`, `output-compare.mjs`, `display-mode.mjs` | `smoke`, `network` run; `output-compare` is run on its own (`test:e2e:output-pixels`); `display-mode` not moved |
 | `sound.md` | `smoke.mjs`, `network.mjs`, `mixer.mjs`, `media-omt.mjs`, `web-sound.mjs` | all run (`web-sound` in the `real web page` job) |
 | `decks.md` | `smoke.mjs`, `native.mjs`, `journey-show.mjs`, `file-paths.mjs`, `slide-folder.mjs`, `import-lag.mjs` | all run but `import-lag` |
-| `web-decks.md` | `web-bridge.mjs`, `web-canvas.mjs`, `web-sound.mjs`, `web-snapshot.mjs`, `web.mjs`, `web-regression.mjs`, `web-bridge-real.mjs`, `web-bridge-canvas-real.mjs`, `web-engine-real.mjs`, `web-linux-real.mjs` | `web-bridge` (fake helper), `web-canvas`, `web-sound`, `web-snapshot` run; `web` needs real pages, not moved |
+| `web-decks.md` | `web-bridge.mjs`, `web-canvas.mjs`, `web-sound.mjs`, `web-snapshot.mjs`, `web-helper.mjs`, `web.mjs`, `web-regression.mjs`, `web-bridge-real.mjs`, `web-bridge-canvas-real.mjs`, `web-engine-real.mjs`, `web-linux-real.mjs` | `web-bridge` (fake helper), `web-canvas`, `web-sound`, `web-snapshot` run; `web` needs real pages, not moved |
 | `events.md` | `smoke.mjs`, `preview.mjs`, `new-event.mjs` | all run |
 | `workspace.md` | `settings.mjs`, `tour.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layout.mjs`, `layouts.mjs`, `app-scheme.mjs` | all run but `app-scheme` |
 | `clicker.md` | `clicker.mjs` | runs |
@@ -34,7 +34,7 @@ Only on Tauri: `tauri-crash`, `tauri-live`, `tauri-stream`, `tauri-busy`, `tauri
 ### Suite groups in `package.json`
 
 - `npm run test:e2e:ci` — fake-based CI gate: `smoke`, `network`, `web`, `web-bridge`, `native`, `preview`, `slide-latency`, `keep-awake`, `zoom`; `ci.yml` then runs `web-snapshot`, and `web-sound` with a virtual audio device.
-- `npm run test:e2e:all` — local Windows with PowerPoint and owner media (`BRIDGECAST_TEST_MEDIA`, default `C:/bridgecast-test-media`): `smoke`, `network`, `web`, `web-bridge`, `native`, `preview`, `slide-latency`, `keep-awake`, `web-snapshot`, `web-sound`, `clicker`, `journey-show --real-media`, `media-omt --real-media`.
+- `npm run test:e2e:all` — local Windows with PowerPoint and owner media (`BRIDGECAST_TEST_MEDIA`, default `C:/bridgecast-test-media`): `smoke`, `network`, `web`, `web-bridge`, `native`, `preview`, `slide-latency`, `keep-awake`, `web-snapshot`, `web-helper`, `web-sound`, `clicker`, `journey-show --real-media`, `media-omt --real-media`.
 - `npm run test:e2e:blocked` — blocked Electron suites tracked in `docs/superpowers/plans/README.md` (`settings`, `dock`, `popout`, `layout`, `layouts`, `tour`, `update`, `new-event`, `mixer`, `app-scheme`).
 - Single suites: `npm run test:e2e` (`smoke`), `test:e2e:network`, `test:e2e:web`, `test:e2e:web-bridge`, `test:e2e:native`, `test:e2e:preview`, `test:e2e:clicker`, `test:e2e:settings`, `test:e2e:mixer`, `test:e2e:layout`, `test:e2e:dock`, `test:e2e:popout`, `test:e2e:layouts`, `test:e2e:tour`, `test:e2e:update`, `test:e2e:new-event`, `test:e2e:journey`, `test:e2e:real-media`, `test:e2e:app-scheme`, `test:e2e:soak`, `test:e2e:import-lag`, `test:e2e:output-pixels`, `test:e2e:slide-latency`, `test:e2e:keep-awake`, `test:e2e:zoom`, `test:e2e:file-paths`, `test:e2e:web-sound` (shows windows and plays sound).
 - Real-window / real-helper diagnostics (owner approval required before running): `test:e2e:web-bridge:real`, `test:e2e:web-bridge:canvas`, `test:e2e:native:open`, `test:e2e:native:engine`, `test:e2e:native:win`, `test:packaged`.
@@ -46,6 +46,7 @@ What the less obvious suites cover:
 - `media-omt --real-media`: sound and level meter with no output and with OMT only.
 - `web-sound` (`test:e2e:web-sound`): Windows only, real web helper and an audio device, **audible**: a web deck is heard once and Mute, Black, KV and the route rule it. Skipped in quiet mode; CI runs it with a virtual audio device (`ci.yml`, and `tauri.yml` for the Rust app). On the owner's PC only with their yes.
 - `web-snapshot`: Windows only, real web helper: a page whose snapshot takes seconds leaves air without HOLD and without a new helper, and a helper that hangs is still replaced. Skipped in quiet mode; `ci.yml` and `tauri.yml` run it.
+- `web-helper`: Windows only, drives the real web helper by itself, without an app: reload while loading, clicks after a quick size change, a pop-up with the focus, the log line of a hang. Skipped in quiet mode; `tauri.yml` runs it.
 - `native`: the native slideshow with `FakeEngine` (`PPT_ENGINE_FAKE=1`). The PowerPoint bridge, window capture and sound pipe are Windows-only and not covered by it.
 
 ## 2. Running the Electron and Tauri drivers

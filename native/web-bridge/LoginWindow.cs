@@ -18,7 +18,6 @@ namespace WebBridge
     {
         private readonly string profile;
         private readonly Action<string, bool> onClosed;
-        private readonly Action<bool> onFocus;
         private readonly Panel toolbar;
         private readonly Button backButton;
         private readonly Button forwardButton;
@@ -28,19 +27,18 @@ namespace WebBridge
         private CoreWebView2Controller controller;
         private CoreWebView2 core;
         private bool editing;
-        private bool hasFocus;
         private bool closed;
         private bool suppressClosedEvent;
         private bool closedNotified;
 
         public string Profile { get { return profile; } }
         public string WindowId { get { return ((long)Handle).ToString(); } }
+        public uint BrowserPid { get { return core.BrowserProcessId; } }
 
-        private LoginWindow(string profile, string accountName, Action<string, bool> onClosed, Action<bool> onFocus)
+        private LoginWindow(string profile, string accountName, Action<string, bool> onClosed)
         {
             this.profile = profile;
             this.onClosed = onClosed;
-            this.onFocus = onFocus;
             SetAccountName(accountName);
             FormBorderStyle = FormBorderStyle.Sizable;
             ShowInTaskbar = true;
@@ -48,8 +46,6 @@ namespace WebBridge
             MaximizeBox = true;
             StartPosition = FormStartPosition.Manual;
             MinimumSize = new Size(480, 400);
-            Activated += (_, __) => ReportFocus(true);
-            Deactivate += (_, __) => ReportFocus(false);
 
             backButton = MakeNavButton("\u2190", "Back");
             backButton.Enabled = false;
@@ -141,11 +137,11 @@ namespace WebBridge
         public static async Task<LoginWindow> OpenAsync(
             string profile, string accountName, string url,
             int x, int y, int width, int height,
-            CoreWebView2Environment env, Action<string, bool> onClosed, Action<bool> onFocus)
+            CoreWebView2Environment env, Action<string, bool> onClosed)
         {
             if (!PageWindow.NavigationAllowed(url))
                 throw new BridgeException("url", "This address cannot be opened.");
-            var w = new LoginWindow(profile, accountName, onClosed, onFocus);
+            var w = new LoginWindow(profile, accountName, onClosed);
             w.Bounds = new Rectangle(x, y, Math.Max(480, width), Math.Max(400, height));
             w.Show();
             Native.SetWindowPos(
@@ -275,7 +271,6 @@ namespace WebBridge
             suppressClosedEvent = !emitClosed;
             if (closed) return;
             closed = true;
-            ReportFocus(false);
             try { controller?.Close(); } catch { }
             controller = null;
             core = null;
@@ -286,19 +281,11 @@ namespace WebBridge
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             closed = true;
-            ReportFocus(false);
             try { controller?.Close(); } catch { }
             controller = null;
             core = null;
             NotifyClosed();
             base.OnFormClosed(e);
-        }
-
-        private void ReportFocus(bool on)
-        {
-            if (hasFocus == on) return;
-            hasFocus = on;
-            onFocus?.Invoke(on);
         }
 
         private void NotifyClosed()
