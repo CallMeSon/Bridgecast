@@ -144,12 +144,13 @@ async function measure(page, name, { scope, outside, tint, top }, theme, accent)
   if (l.width !== 1.5) failures.push(`${where}: the line is ${l.width}px`)
   if (outside ? l.offset < 0 : l.offset !== -l.width)
     failures.push(`${where}: outline-offset is ${l.offset}px`)
-  // Across the left edge at half height (`top`: down through the top edge, where a slider's
-  // filled track does not run), in device pixels (half CSS pixels).
+  // Across the left edge at half height, in device pixels (half CSS pixels). `top` goes down
+  // through the top edge instead, that far along the control: past a slider's filled track, and
+  // past the white knob of a switch that is off, which lies right inside the line.
   const edge = (top ? l.y : l.x) - l.offset - l.width
   const start0 = Math.max(0, Math.floor(edge) - 6)
   const clip = top
-    ? { x: l.x + l.w / 2 - 1, y: start0, width: 2, height: 18 }
+    ? { x: l.x + l.w * top - 1, y: start0, width: 2, height: 18 }
     : { x: start0, y: l.y + l.h / 2 - 1, width: 18, height: 2 }
   const png = decodePng(await page.screenshot({ clip }))
   const had = failures.length
@@ -241,7 +242,8 @@ try {
   const dot = page.getByTestId('accent-orange')
   await verify(page, 'colour dot', dot)
   const motion = page.getByTestId('settings-reduce-motion')
-  await verify(page, 'settings switch', motion.getByRole('switch'), { scope: motion, tint: true })
+  const knobbed = { scope: motion, tint: true, top: 0.68 }
+  await verify(page, 'settings switch', motion.getByRole('switch'), knobbed)
 } finally {
   await app.close()
 }
@@ -283,15 +285,15 @@ try {
     await verify(page, name, role('button', 'button', text))
   await verify(page, 'link button', role('button', 'button', 'Learn more'), { outside: true })
   const pick = [
-    ['switch off', role('toggle', 'switch', 'Show slide numbers', 0), true],
+    ['switch off', role('toggle', 'switch', 'Show slide numbers', 0), true, 0.68],
     ['switch on', role('toggle', 'switch', 'Show slide numbers', 1)],
     ['checkbox', role('checkbox', 'checkbox', /^Hide cursor/, 0)],
     ['checkbox ticked', role('checkbox', 'checkbox', /^Hide cursor/, 1)],
     ['checkbox mixed', role('checkbox', 'checkbox', /^Some decks/)],
     ['radio selected', role('radio-group', 'radio', /^Selected/)]
   ]
-  for (const [name, target, tint] of pick)
-    await verify(page, name, target, { scope: label(target), tint })
+  for (const [name, target, tint, top] of pick)
+    await verify(page, name, target, { scope: label(target), tint, top })
   for (const [name, target] of [
     ['text field', role('input', 'textbox', /^Event name/)],
     ['invalid field', role('input', 'textbox', /^Page address/)],
@@ -306,7 +308,7 @@ try {
   await verify(page, 'slider thumb', thumb, {
     scope: thumb.locator('xpath=ancestor::*[@role="group"][1]'),
     outside: true,
-    top: true
+    top: 0.5
   })
   if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 } finally {
