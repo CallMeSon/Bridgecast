@@ -3,10 +3,14 @@
 //! Starting, pausing, resuming and leaving a slide never block waiting for a decoder. Until the
 //! first decoded video frame arrives, callers receive `None` so the slide's poster image stays on
 //! screen (never an unauthored black frame).
+//!
+//! The player and its `Sound` share the clips of a slide behind one lock, taken only for a moment:
+//! the sound is mixed while a picture is drawn.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use deckcraft_anim::EffectTiming;
 use deckcraft_media::{ClipParams, Frame, VideoFeed};
 use deckcraft_model::{MediaClip, Presentation, ShapeId, ShapeKind};
 
@@ -26,6 +30,10 @@ struct ActiveMedia {
     /// exact same decoded frame (or `None` poster state) without racing the decoder worker.
     last_video: Option<(f64, Option<Arc<Frame>>)>,
     audio: Option<AudioStream>,
+    /// Started by a press whose first picture is not out yet: silent until then.
+    waiting: bool,
+    /// A press that is not handled yet ends its sound.
+    ending: bool,
 }
 
 impl ActiveMedia {
@@ -70,22 +78,148 @@ impl ActiveMedia {
     }
 }
 
-#[derive(Default)]
+/// A media effect of the running step that did not start yet.
+struct Cue {
+    /// Seconds on the slide clock.
+    at: f64,
+    shape: ShapeId,
+    effect: String,
+}
+
+/// A press, as the operator sends it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Press {
+    Next,
+    Back,
+    /// A jump, or the end of the show.
+    Leave,
+}
+
 pub struct SlideMedia {
+    pres: Arc<Presentation>,
+    slide: usize,
     active: HashMap<ShapeId, ActiveMedia>,
-    fired_cues: HashSet<usize>,
+    /// In the order they start.
+    cues: Vec<Cue>,
+    /// From a press until its first picture is out.
+    holding: bool,
+    /// Presses that are not handled yet.
+    presses: u32,
+    /// The clips whose sound the next press ends, `None` when it leaves the slide.
+    pub next_ends: Option<Vec<ShapeId>>,
+    /// Whether Back does anything. It always starts the sound again.
+    pub back_ends: bool,
+}
+
+/// A panic under the lock ends the deck, as one in a picture does.
+pub fn lock(media: &Mutex<SlideMedia>) -> MutexGuard<'_, SlideMedia> {
+    media.lock().expect("the slide media stopped")
+}
+
+/// The sound of the current slide, for the thread that plays it.
+#[derive(Clone)]
+pub struct Sound(pub(crate) Arc<Mutex<SlideMedia>>);
+
+impl Sound {
+    /// Mixes stereo f32 samples for `duration_secs` from `start_secs` of the slide clock on, and
+    /// starts the media effects due by then. `None` when nothing plays.
+    pub fn mix(&self, start_secs: f64, duration_secs: f64, rate: u32) -> Option<Vec<f32>> {
+        let mut media = self.0.lock().ok()?;
+        if !media.holding {
+            media.fire_cues(start_secs + duration_secs);
+        }
+        media.has_playing_audio_at(start_secs).then(|| media.mix_window(start_secs, duration_secs, rate))
+    }
+
+    /// Ends the sound that `press` ends, before the player gets to the press: it may still be
+    /// drawing a picture.
+    pub fn press(&self, press: Press) {
+        let Ok(mut media) = self.0.lock() else { return };
+        let SlideMedia { active, presses, next_ends, back_ends, .. } = &mut *media;
+        *presses += 1;
+        for (id, m) in active {
+            m.ending |= match press {
+                Press::Next => next_ends.as_ref().is_none_or(|ends| ends.contains(id)),
+                Press::Back => *back_ends,
+                Press::Leave => true,
+            };
+        }
+    }
+
+    /// The player has handled a `press`.
+    pub fn press_handled(&self) {
+        let mut media = lock(&self.0);
+        media.presses = media.presses.saturating_sub(1);
+        if media.presses == 0 {
+            media.active.values_mut().for_each(|m| m.ending = false);
+        }
+    }
 }
 
 impl SlideMedia {
-    pub fn stop_all(&mut self) {
-        self.active.clear();
-        self.fired_cues.clear();
+    pub fn new(pres: Arc<Presentation>) -> Self {
+        Self {
+            pres,
+            slide: 0,
+            active: HashMap::new(),
+            cues: Vec::new(),
+            holding: false,
+            presses: 0,
+            next_ends: None,
+            back_ends: false,
+        }
     }
 
-    pub fn enter_slide(&mut self, pres: &Presentation, slide_idx: usize, at_time: f64) {
+    pub fn stop_all(&mut self) {
         self.active.clear();
-        self.fired_cues.clear();
-        let Some(slide) = pres.slides.get(slide_idx) else { return };
+        self.cues.clear();
+    }
+
+    /// Clips that start from now on stay silent until `release`. `unheard`: the slide clock did
+    /// not start yet, so the clips that are there wait as well.
+    pub fn hold(&mut self, unheard: bool) {
+        self.holding = true;
+        self.active.values_mut().for_each(|m| m.waiting |= unheard);
+    }
+
+    /// The first picture after a press is out, `late` seconds after it on the slide clock. What
+    /// the press started begins now, or `delay` seconds later behind the sound already sent.
+    pub fn release(&mut self, late: f64, delay: f64) {
+        self.holding = false;
+        for m in self.active.values_mut() {
+            if std::mem::take(&mut m.waiting)
+                && let PlayClock::Playing { started_at, .. } = &mut m.clock
+            {
+                *started_at += late + delay;
+            }
+        }
+        self.cues.iter_mut().for_each(|c| c.at += late);
+    }
+
+    /// The media effects of the step that starts at `origin` on the slide clock.
+    pub fn set_cues(&mut self, cues: &[EffectTiming], origin: f64) {
+        let animations = self.pres.slides.get(self.slide).map(|s| &s.animations);
+        self.cues = cues
+            .iter()
+            .filter_map(|c| {
+                let effect = animations?.get(c.anim)?.effect.clone();
+                Some(Cue { at: origin + c.start, shape: c.shape, effect })
+            })
+            .collect();
+    }
+
+    /// Starts the media effects due at `up_to` on the slide clock.
+    pub fn fire_cues(&mut self, up_to: f64) {
+        let due = self.cues.partition_point(|c| c.at <= up_to);
+        for cue in self.cues.drain(..due).collect::<Vec<_>>() {
+            self.apply_cue(cue.shape, &cue.effect, cue.at);
+        }
+    }
+
+    pub fn enter_slide(&mut self, slide_idx: usize, at_time: f64) {
+        self.stop_all();
+        self.slide = slide_idx;
+        let Some(slide) = self.pres.slides.get(slide_idx) else { return };
         let mut clips = Vec::new();
         deckcraft_model::walk(&slide.shapes, &mut |s, _| {
             if let ShapeKind::Media(clip) = &s.kind
@@ -95,51 +229,29 @@ impl SlideMedia {
             }
         });
         for (id, clip) in clips {
-            self.start_clip(pres, id, &clip, at_time, None);
+            self.start_clip(id, &clip, at_time, None);
         }
     }
 
-    pub fn has_media_on_slide(&self, pres: &Presentation, slide_idx: usize, id: ShapeId) -> bool {
-        find_clip(pres, slide_idx, id).is_some()
+    pub fn has_media_on_slide(&self, id: ShapeId) -> bool {
+        self.find_clip(id).is_some()
     }
 
-    pub fn apply_cue_once(
-        &mut self,
-        pres: &Presentation,
-        slide_idx: usize,
-        anim_index: usize,
-        id: ShapeId,
-        effect: &str,
-        at_time: f64,
-    ) {
-        if !self.fired_cues.insert(anim_index) {
-            return;
-        }
-        self.apply_cue(pres, slide_idx, id, effect, at_time);
-    }
-
-    pub fn apply_cue(
-        &mut self,
-        pres: &Presentation,
-        slide_idx: usize,
-        id: ShapeId,
-        effect: &str,
-        at_time: f64,
-    ) {
-        let Some(clip) = find_clip(pres, slide_idx, id) else { return };
+    pub fn apply_cue(&mut self, id: ShapeId, effect: &str, at_time: f64) {
+        let Some(clip) = self.find_clip(id) else { return };
         match effect {
             "pause" => {
                 if let Some(m) = self.active.get_mut(&id) {
                     let cur = m.media_time_at(at_time);
                     m.clock = match m.clock {
                         PlayClock::Playing { .. } => PlayClock::Paused { media_t: cur },
-                        PlayClock::Paused { media_t } => PlayClock::Playing {
-                            started_at: at_time,
-                            base_media_t: media_t,
-                        },
+                        PlayClock::Paused { media_t } => {
+                            m.waiting = self.holding;
+                            PlayClock::Playing { started_at: at_time, base_media_t: media_t }
+                        }
                     };
                 } else {
-                    self.start_clip(pres, id, &clip, at_time, None);
+                    self.start_clip(id, &clip, at_time, None);
                 }
             }
             "stop" => {
@@ -151,20 +263,19 @@ impl SlideMedia {
                 {
                     return;
                 }
-                self.start_clip(pres, id, &clip, at_time, Some(0.0));
+                self.start_clip(id, &clip, at_time, Some(0.0));
             }
         }
     }
 
     fn start_clip(
         &mut self,
-        pres: &Presentation,
         id: ShapeId,
         clip: &MediaClip,
         at_time: f64,
         from: Option<f64>,
     ) {
-        let Some(item) = pres.media(clip.media) else { return };
+        let Some(item) = self.pres.media(clip.media) else { return };
         if item.data.is_empty() {
             return;
         }
@@ -203,6 +314,8 @@ impl SlideMedia {
                 video,
                 last_video: None,
                 audio,
+                waiting: self.holding,
+                ending: false,
             },
         );
     }
@@ -236,6 +349,10 @@ impl SlideMedia {
         self.active.values().filter_map(|m| m.audio.as_ref()).map(AudioStream::memory_bytes).sum()
     }
 
+    fn sounds(m: &ActiveMedia) -> bool {
+        m.clip.volume > 0.0 && !m.waiting && !m.ending
+    }
+
     fn clip_active_at(m: &ActiveMedia, slide_t: f64) -> bool {
         let PlayClock::Playing { started_at, base_media_t } = m.clock else {
             return false;
@@ -255,7 +372,7 @@ impl SlideMedia {
     pub fn has_playing_audio_at(&self, slide_t: f64) -> bool {
         self.active
             .values()
-            .any(|m| m.audio.is_some() && m.clip.volume > 0.0 && Self::clip_active_at(m, slide_t))
+            .any(|m| m.audio.is_some() && Self::sounds(m) && Self::clip_active_at(m, slide_t))
     }
 
     /// Mixes stereo interleaved f32 samples for `[start_secs, start_secs + duration_secs)`.
@@ -270,7 +387,7 @@ impl SlideMedia {
             let PlayClock::Playing { started_at, base_media_t } = m.clock else {
                 continue;
             };
-            if m.clip.volume <= 0.0 {
+            if !Self::sounds(m) {
                 continue;
             }
             let Some(audio) = m.audio.as_ref() else { continue };
@@ -322,13 +439,11 @@ impl SlideMedia {
         }
         out
     }
-}
 
-fn find_clip(pres: &Presentation, slide_idx: usize, id: ShapeId) -> Option<MediaClip> {
-    let slide = pres.slides.get(slide_idx)?;
-    let shape = slide.shape(id)?;
-    match &shape.kind {
-        ShapeKind::Media(clip) => Some(clip.clone()),
-        _ => None,
+    fn find_clip(&self, id: ShapeId) -> Option<MediaClip> {
+        match &self.pres.slides.get(self.slide)?.shape(id)?.kind {
+            ShapeKind::Media(clip) => Some(clip.clone()),
+            _ => None,
+        }
     }
 }

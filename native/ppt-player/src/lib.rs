@@ -17,13 +17,14 @@ mod svg;
 mod transition;
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use deckcraft_anim::{ShowAction, ShowState, Timeline};
 use cover::{Covers, SlideTimeline};
 use deckcraft_fonts::FontDb;
 use deckcraft_model::{AnimClass, Presentation, ShapeId, resolve};
 
+pub use media::{Press, Sound};
 pub use inspect::{DeckReport, FontUsage, OperatorNotice, SlideSummary, UnsupportedItem};
 pub use model3d::GpuInfo;
 pub use render::FrameImage;
@@ -120,7 +121,7 @@ pub struct Player {
     pres: Arc<Presentation>,
     show: ShowState,
     timeline: SlideTimeline,
-    media: media::SlideMedia,
+    media: Arc<Mutex<media::SlideMedia>>,
     models: model3d::Model3dHost,
     cache: render::SlideCache,
     /// Monotonic slide clock (seconds since slide entry) at the start of the current step.
@@ -219,10 +220,10 @@ impl Player {
         let timeline = build_timeline(&pres, show.slide);
 
         let mut player = Self {
+            media: Arc::new(Mutex::new(media::SlideMedia::new(Arc::clone(&pres)))),
             pres,
             show,
             timeline,
-            media: media::SlideMedia::default(),
             models,
             cache: render::SlideCache::default(),
             step_clock_origin: 0.0,
@@ -236,6 +237,7 @@ impl Player {
             last_frame: None,
         };
         player.enter_current_slide(0.0);
+        player.set_press_ends();
         Ok(player)
     }
 
@@ -386,15 +388,54 @@ impl Player {
             return true;
         }
         let slide_t = self.step_clock_origin + (t - self.lead).max(0.0);
-        self.media.has_playing_video_at(slide_t) || self.models.is_moving(self.show.slide)
+        media::lock(&self.media).has_playing_video_at(slide_t) || self.models.is_moving(self.show.slide)
     }
 
-    /// True while the current slide has playing audio at `time_secs` (or pending animation cues
-    /// that may start audio within `busy_secs()`).
-    pub fn has_playing_audio(&self, time_secs: f64) -> bool {
-        let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
-        let slide_t = self.step_clock_origin + (t - self.lead).max(0.0);
-        self.media.has_playing_audio_at(slide_t) || t <= self.busy_secs() + 0.05
+    /// The sound of this player, for a thread of its own: it goes on while a picture is drawn.
+    /// A press then goes `hold_step`, the press itself, its first picture, `start_step`.
+    pub fn sound(&self) -> Sound {
+        Sound(Arc::clone(&self.media))
+    }
+
+    /// Before a press at `time_secs`: clips that go on keep playing, clips it starts wait for
+    /// `start_step`.
+    pub fn hold_step(&mut self, time_secs: f64) {
+        let t = (time_secs - self.lead).max(0.0);
+        self.last_step_t = self.last_step_t.max(t);
+        media::lock(&self.media).hold(self.step_clock_origin + t <= 0.0);
+    }
+
+    /// The first picture of a step is out, `late` seconds after the press, and sound is already
+    /// sent for the next `sent` seconds. Starts the step clock and gives the slide clock: below 0
+    /// until the transition is over.
+    pub fn start_step(&mut self, late: f64, sent: f64) -> f64 {
+        // A slide that starts has no time before its first picture.
+        let late = if self.step_clock_origin > 0.0 { late } else { 0.0 };
+        self.step_clock_origin += late;
+        media::lock(&self.media).release(late, (sent - self.lead).max(0.0));
+        self.step_clock_origin - self.lead
+    }
+
+    /// Notes which sound the next press ends, for `Sound::press`.
+    fn set_press_ends(&mut self) {
+        let step = self.show.step + usize::from(self.show.playing);
+        let next_ends = if step < self.timeline.steps() {
+            let animations = self.pres.slides.get(self.show.slide).map(|s| &s.animations);
+            let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, 0.0);
+            let ends = cues.iter().filter(|c| {
+                let anim = animations.and_then(|a| a.get(c.anim));
+                anim.is_some_and(|a| matches!(a.effect.as_str(), "pause" | "stop"))
+            });
+            Some(ends.map(|c| c.shape).collect())
+        } else if self.at_last_step() {
+            Some(Vec::new())
+        } else {
+            None
+        };
+        let back_ends = !self.at_first_step();
+        let mut media = media::lock(&self.media);
+        media.next_ends = next_ends;
+        media.back_ends = back_ends;
     }
 
     /// Seconds from `time_secs` until `auto_advance` can fire, or `None` when the slide waits for
@@ -461,7 +502,7 @@ impl Player {
 
     /// Bytes of decoded sound held.
     pub fn audio_memory_bytes(&self) -> usize {
-        self.media.audio_memory_bytes()
+        media::lock(&self.media).audio_memory_bytes()
     }
 
     fn advance(&mut self) -> StepOutcome {
@@ -566,15 +607,16 @@ impl Player {
             .collect();
         if !triggered_media.is_empty() {
             for eff in triggered_media {
-                self.media.apply_cue(&self.pres, self.show.slide, id, &eff, slide_t);
+                media::lock(&self.media).apply_cue(id, &eff, slide_t);
             }
             return true;
         }
-        if self.media.has_media_on_slide(&self.pres, self.show.slide, id) {
-            self.media.apply_cue(&self.pres, self.show.slide, id, "pause", slide_t);
-            return true;
+        let mut media = media::lock(&self.media);
+        let found = media.has_media_on_slide(id);
+        if found {
+            media.apply_cue(id, "pause", slide_t);
         }
-        false
+        found
     }
 
     /// Renders the current slide at `time_secs` (seconds since the current step began) into an
@@ -648,14 +690,14 @@ impl Player {
     fn draw(&mut self, t: f64, width: u32, height: u32) -> FrameImage {
         let media_t = self.step_clock_origin + t;
         self.last_step_t = self.last_step_t.max(t);
-        self.fire_step_media_cues(t);
+        media::lock(&self.media).fire_cues(media_t);
         let next_slide = self.show.peek_next(&self.pres);
         self.models.prepare_near(self.show.slide, next_slide);
         let frame = render::render_current(
             &self.pres,
             &self.show,
             &self.timeline,
-            &mut self.media,
+            &self.media,
             &mut self.models,
             Some(&mut self.cache),
             next_slide,
@@ -678,12 +720,12 @@ impl Player {
         }
         let t = (t - self.lead).max(0.0);
         let media_t = self.slide_time(t);
-        self.fire_step_media_cues(t);
+        media::lock(&self.media).fire_cues(media_t);
         render::render_current(
             &self.pres,
             &self.show,
             &self.timeline,
-            &mut self.media,
+            &self.media,
             &mut self.models,
             None,
             None,
@@ -705,9 +747,10 @@ impl Player {
         let start = (start - self.lead).max(0.0);
         let mut samples = vec![0.0; (quiet * f64::from(rate)).round() as usize * 2];
         if dur > quiet {
-            self.fire_step_media_cues(start + dur - quiet);
             let slide_start = self.step_clock_origin + start;
-            samples.extend(self.media.mix_window(slide_start, dur - quiet, rate));
+            let mut media = media::lock(&self.media);
+            media.fire_cues(slide_start + dur - quiet);
+            samples.extend(media.mix_window(slide_start, dur - quiet, rate));
         }
         AudioSlice { sample_rate: rate, channels: 2, samples }
     }
@@ -723,7 +766,7 @@ impl Player {
             self.step_clock_origin = 0.0;
             self.last_step_t = 0.0;
             self.lead = 0.0;
-            self.media.stop_all();
+            media::lock(&self.media).stop_all();
             self.models.release_all();
             self.cache.clear_current();
             return;
@@ -749,65 +792,49 @@ impl Player {
                 self.step_clock_origin += self.last_step_t;
                 self.last_step_t = 0.0;
                 self.lead = 0.0;
-                let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, 0.0);
-                self.run_cues(&cues, self.step_clock_origin);
+                self.start_cues(step);
             }
-            ShowAction::FinishStep(step) => {
-                let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, f64::INFINITY);
-                self.run_cues(&cues, self.step_clock_origin);
-            }
+            ShowAction::FinishStep(_) => media::lock(&self.media).fire_cues(f64::INFINITY),
             ShowAction::StepBack(_) => {
                 self.step_clock_origin = 0.0;
                 self.last_step_t = 0.0;
                 self.lead = 0.0;
-                self.media.stop_all();
                 self.enter_current_slide(0.0);
             }
             ShowAction::End | ShowAction::Exit => {
                 self.step_clock_origin = 0.0;
                 self.last_step_t = 0.0;
-                self.media.stop_all();
+                media::lock(&self.media).stop_all();
                 self.models.release_all();
                 self.cache.clear_current();
             }
             ShowAction::None => {}
         }
+        self.set_press_ends();
     }
 
     fn enter_current_slide(&mut self, at_time: f64) {
-        self.media.enter_slide(&self.pres, self.show.slide, at_time);
+        media::lock(&self.media).enter_slide(self.show.slide, at_time);
         self.models
             .prepare_near(self.show.slide, self.show.peek_next(&self.pres));
         if self.show.playing {
-            let cues = self.timeline.media_cues(self.show.step, f64::NEG_INFINITY, 0.0);
-            self.run_cues(&cues, at_time);
+            self.start_cues(self.show.step);
         }
     }
 
-    fn fire_step_media_cues(&mut self, up_to_time: f64) {
-        if !self.show.playing {
-            return;
-        }
-        let cues = self.timeline.media_cues(self.show.step, f64::NEG_INFINITY, up_to_time);
-        self.run_cues(&cues, self.step_clock_origin);
+    /// The media effects of `step`, which starts now.
+    fn start_cues(&mut self, step: usize) {
+        let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, f64::INFINITY);
+        let mut media = media::lock(&self.media);
+        media.set_cues(&cues, self.step_clock_origin);
+        media.fire_cues(self.step_clock_origin);
     }
+}
 
-    fn run_cues(&mut self, cues: &[deckcraft_anim::EffectTiming], step_origin: f64) {
-        let Some(slide) = self.pres.slides.get(self.show.slide) else {
-            return;
-        };
-        for cue in cues {
-            let Some(anim) = slide.animations.get(cue.anim) else { continue };
-            let cue_time = step_origin + cue.start;
-            self.media.apply_cue_once(
-                &self.pres,
-                self.show.slide,
-                cue.anim,
-                cue.shape,
-                &anim.effect,
-                cue_time,
-            );
-        }
+/// The decoders of a slide end with the player, whoever still holds its `Sound`.
+impl Drop for Player {
+    fn drop(&mut self) {
+        self.media.lock().unwrap_or_else(|e| e.into_inner()).stop_all();
     }
 }
 

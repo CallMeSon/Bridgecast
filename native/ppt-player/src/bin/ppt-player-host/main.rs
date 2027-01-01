@@ -71,7 +71,7 @@ fn main() {
     let mut handles: Vec<JoinHandle<()>> = Vec::new();
     if let Ok(mut map) = sessions.lock() {
         for (_, mut h) in map.drain() {
-            let _ = h.tx.send(DeckCmd::Close { id: None });
+            h.send(DeckCmd::Close { id: None });
             if let Some(j) = h.join.take() {
                 handles.push(j);
             }
@@ -109,7 +109,7 @@ fn dispatch(
             let removed = sessions.lock().ok().and_then(|mut map| map.remove(deck_id));
             match removed {
                 Some(mut h) => {
-                    if h.tx.send(DeckCmd::Close { id: Some(req.id.clone()) }).is_err() {
+                    if !h.send(DeckCmd::Close { id: Some(req.id.clone()) }) {
                         writer.reply_ok(&req.id, Map::new());
                     }
                     if let Some(j) = h.join.take() {
@@ -205,17 +205,24 @@ fn handle_open(
 
     let (tx, rx) = mpsc::channel();
     let busy_since_ms = Arc::new(AtomicU64::new(0));
+    let sound = Arc::new(OnceLock::new());
 
     // Insert before spawning so a fast failure on the worker thread can cleanly remove itself
     // without racing the insert.
     let prev_join = if let Ok(mut map) = sessions.lock() {
         let prev = map.remove(&deck_id).and_then(|mut old| {
-            let _ = old.tx.send(DeckCmd::Close { id: None });
+            old.send(DeckCmd::Close { id: None });
             old.join.take()
         });
         map.insert(
             deck_id.clone(),
-            DeckHandle { token, tx: tx.clone(), busy_since_ms: Arc::clone(&busy_since_ms), join: None },
+            DeckHandle {
+                token,
+                tx,
+                sound: Arc::clone(&sound),
+                busy_since_ms: Arc::clone(&busy_since_ms),
+                join: None,
+            },
         );
         prev
     } else {
@@ -230,10 +237,10 @@ fn handle_open(
         height,
         hold,
         volume_bits: Arc::clone(volume_bits),
+        sound,
         token,
         prev_join,
     };
-    let thread_tx = tx;
     let thread_busy = busy_since_ms;
     let thread_sessions = Arc::clone(sessions);
     let thread_writer = writer.clone();
@@ -241,7 +248,7 @@ fn handle_open(
     let spawned = std::thread::Builder::new()
         .name(format!("ppt-host-deck-{token}"))
         .spawn(move || {
-            show::run_deck(params, rx, thread_tx, thread_busy, thread_sessions, thread_writer);
+            show::run_deck(params, rx, thread_busy, thread_sessions, thread_writer);
         });
 
     match spawned {
@@ -280,24 +287,16 @@ fn send_deck_cmd(
     make: impl FnOnce(Value) -> DeckCmd,
 ) {
     let deck_id = str_arg(&req.args, "deckId").unwrap_or("");
-    let tx = sessions
+    // `None`: no such deck. Its thread may also have ended already.
+    let sent = sessions
         .lock()
         .ok()
-        .and_then(|map| map.get(deck_id).map(|h| h.tx.clone()));
-    match tx {
-        Some(tx) => {
-            if tx.send(make(req.id.clone())).is_err() {
-                writer.reply_err(
-                    &req.id,
-                    "nosession",
-                    "This slide show is not open. Take the deck again.",
-                );
-            }
-        }
-        None => writer.reply_err(
+        .and_then(|map| map.get(deck_id).map(|h| h.send(make(req.id.clone()))));
+    if sent != Some(true) {
+        writer.reply_err(
             &req.id,
             "nosession",
             "This slide show is not open. Take the deck again.",
-        ),
+        );
     }
 }
