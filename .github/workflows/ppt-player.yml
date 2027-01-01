@@ -5,6 +5,12 @@ on:
     paths:
       - 'native/ppt-player/**'
       - '.github/workflows/ppt-player.yml'
+  # So that main has the build cache (2 GB for the three systems) that pull requests only read.
+  push:
+    branches: [main]
+    paths:
+      - 'native/ppt-player/**'
+      - '.github/workflows/ppt-player.yml'
   workflow_dispatch:
 
 concurrency:
@@ -42,6 +48,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native/ppt-player
+          shared-key: ppt-player
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Vulkan software driver (Linux)
         if: matrix.os == 'ubuntu-latest'

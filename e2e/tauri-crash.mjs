@@ -2,7 +2,7 @@
 // start again and put the same thing back on air by itself, without uncovering the second display,
 // and stop after three restarts in two minutes. It ends only processes of its own copy of the
 // binary. Windows, Tauri only; meant for GitHub runners (it kills processes).
-// Run: node e2e/driver/run-tauri.mjs tauri-crash
+// Run: npm run test:e2e:tauri -- tauri-crash
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'

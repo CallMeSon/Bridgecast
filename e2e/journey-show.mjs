@@ -12,7 +12,7 @@
 // in place because the PPT import path needs it (LibreOffice on Linux, PowerPoint COM
 // on Windows); it is never asked to open a slide show.
 //
-// On Tauri (`node e2e/driver/run-tauri.mjs journey-show`) the PowerPoint export is simulated,
+// On Tauri (`npm run test:e2e:tauri -- journey-show`) the PowerPoint export is simulated,
 // so no PowerPoint runs, and the web page matrix is skipped: it needs a real page.
 import * as fs from 'node:fs'
 import * as http from 'node:http'
