@@ -457,7 +457,7 @@ out.push(
 )
 out.push('')
 out.push(
-  '> **Rule:** Electron remains the shipping product until Tauri passes every E2E suite, every automated acceptance criterion, and an owner field check at a real event. On Tauri, a moved suite never skips silently: it either passes or fails with the exact missing capability (`TAURI_GAP [...]` or assertion failure).'
+  '> **Rule:** Electron stands still at 0.6.1; new work goes into the Rust app (see [`tauri/README.md`](../../tauri/README.md)). On Tauri, a moved suite never skips silently: it either passes or fails with the exact missing capability (`TAURI_GAP [...]` or assertion failure).'
 )
 out.push('')
 out.push('## Shared Driver Architecture & Backend Choice')

@@ -9,7 +9,7 @@ Pick the targeted suites for the feature area you touched instead of running `sm
 
 ## Where tests run (owner's rule)
 
-- E2E suites, Tauri builds (`cargo` included) and full test runs (`npm test` with no file names) run on **GitHub Actions**: `quick.yml` runs the static checks and the suites you name on one app (use it while you work), `ci.yml` covers the Electron app, `tauri.yml` the Rust app. `ci.yml` starts by itself only on a pull request into `main`, and `tauri.yml` only on a push to `fix/tauri-**`; on any other branch start them with `gh workflow run ci.yml --ref <branch>` (or `tauri.yml`). Read the result with `gh pr checks <pr>` or `gh run view <run-id> --log-failed`.
+- E2E suites, Tauri builds (`cargo` included) and full test runs (`npm test` with no file names) run on **GitHub Actions**: `quick.yml` runs the static checks and the suites you name on one app (use it while you work; keeps `electron` for emergency repairs, see `tauri/README.md`), and `ci.yml` runs `static` and `tauri.yml` side by side on non-draft pull requests into `main` (or `static` only for Markdown, `docs/` or `site/` changes). On any other branch start them with `gh workflow run ci.yml --ref <branch>` (or `tauri.yml`). Read the result with `gh pr checks <pr>` or `gh run view <run-id> --log-failed`.
 - On the owner's PC only light checks run by default: `npm run verify:docs`, `npm run typecheck`, `npm run lint`, and `npx vitest run <named files>`.
 - One E2E suite on that PC only after the owner said yes for that run. A run that goes on air takes the arrow and Page keys of the whole PC (issue #192).
 - Never send real mouse, keyboard or focus input on the owner's PC.
@@ -43,10 +43,10 @@ What the less obvious suites cover:
 
 - `web-bridge`: the WebView2 path with `FakeWebEngine` (take, helper killed, HOLD, restart, reopen). `web-bridge:real`: diagnostic with the real Windows helper (prints deck status, `desktopCapturer` windows and a capture test). `web-bridge:canvas`: real helper; a canvas larger than the screen still captures the whole page and Interact clicks land right.
 - `journey-show` (`test:e2e:journey`): imports PPT, PDF, video, image and KV and checks both outputs after every step. `test:e2e:real-media` runs it with the owner's files from `BRIDGECAST_TEST_MEDIA`.
-- `dock` (`test:e2e:dock`): its random walk (`e2e/dock-walk.mjs`) runs only in `dock.yml`: on a pull request that changes the dock, every night with new seeds, and by hand. `tauri.yml` runs the suite without it (`DOCK_SEEDS=0`); `ci.yml` does not run the suite.
+- `dock` (`test:e2e:dock`): its random walk (`e2e/dock-walk.mjs`) runs on the Rust app in `dock.yml`: on a pull request that changes the dock, every night with new seeds, and by hand. `tauri.yml` runs the suite without it (`DOCK_SEEDS=0`).
 - `media-omt --real-media`: sound and level meter with no output and with OMT only.
-- `web-sound` (`test:e2e:web-sound`): Windows only, real web helper and an audio device, **audible**: a web deck is heard once and Mute, Black, KV and the route rule it. Skipped in quiet mode; CI runs it with a virtual audio device (`ci.yml`, and `tauri.yml` for the Rust app). On the owner's PC only with their yes.
-- `web-snapshot`: Windows only, real web helper: a page whose snapshot takes seconds leaves air without HOLD and without a new helper, and a helper that hangs is still replaced. Skipped in quiet mode; `ci.yml` and `tauri.yml` run it.
+- `web-sound` (`test:e2e:web-sound`): Windows only, real web helper and an audio device, **audible**: a web deck is heard once and Mute, Black, KV and the route rule it. Skipped in quiet mode; CI runs it on the Rust app with a virtual audio device (`tauri.yml`, called by `ci.yml`). On the owner's PC only with their yes.
+- `web-snapshot`: Windows only, real web helper: a page whose snapshot takes seconds leaves air without HOLD and without a new helper, and a helper that hangs is still replaced. Skipped in quiet mode; `tauri.yml` (called by `ci.yml`) runs it.
 - `web-helper`: Windows only, drives the real web helper by itself, without an app: reload while loading, clicks after a quick size change, a pop-up with the focus, the log line of a hang. Skipped in quiet mode; `tauri.yml` runs it.
 - `native`: the native slideshow with `FakeEngine` (`PPT_ENGINE_FAKE=1`). The PowerPoint bridge, window capture and sound pipe are Windows-only and not covered by it.
 

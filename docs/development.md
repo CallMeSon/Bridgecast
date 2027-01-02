@@ -84,24 +84,25 @@ xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:web
 ### CI
 
 `.github/workflows/ci.yml` runs on every non-draft PR to `main` (and by hand, not on push to
-`main`): Windows (static checks and the e2e suites in two groups) and Linux (job `check`, xvfb) side by
-side, each with `check:features`, typecheck, unit tests, lint and e2e with fakes. `check-windows` is
-green when all Windows jobs are. A failed suite does not stop the others; the summary at the end of
-the log names it. `quick.yml` is the short answer while you work: the static checks and only the
-suites you name, on one app:
+`main`): `static` (from `quick.yml`: `check:features`, typecheck, unit tests, lint and helper
+self-test) and the Rust app (`tauri.yml`) side by side. A PR that changes only Markdown, `docs/` or
+`site/` runs `static` only. See [`tauri/README.md`](../tauri/README.md) for the Electron 0.6.1
+freeze policy. `quick.yml` is the short answer while you work: the static checks and only the
+suites you name, on one app (and keeps `electron` for emergency repairs):
 
 ```bash
 gh workflow run quick.yml --ref <branch> -f suite="settings zoom" -f app=tauri
 ```
 
 The groups are in `e2e/driver/run-suites.mjs`, balanced by the times in the summaries. Other
-workflows: `tauri.yml` (the Rust app), `dock.yml` (below), `mac.yml` and `mac-bridge.yml` (macOS), `windows-beta.yml`, `nightly.yml`
-(soak), `site.yml` (web pages).
+workflows: `tauri.yml` (called by `ci.yml`, also runnable by hand), `dock.yml` (below), `mac.yml`
+and `mac-bridge.yml` (macOS), `windows-beta.yml`, `nightly.yml` (Rust soak on Windows), `site.yml`
+(web pages).
 
-`dock.yml` runs the dock suite with its random walk, which takes 8 minutes: on a PR that changes the
-dock (Electron), every night and by hand (both apps). `tauri.yml` runs the dock suite without the
-walk. The night plays new seeds and opens an issue when it fails; the failed check names its seed,
-and `DOCK_SEED=<n>` plays that one again.
+`dock.yml` runs the dock suite with its random walk on the Rust app, which takes 8 minutes: on a PR
+that changes the dock, every night and by hand. `tauri.yml` runs the dock suite without the walk.
+The night plays new seeds and opens an issue when it fails; the failed check names its seed, and
+`DOCK_SEED=<n>` plays that one again.
 
 ### Native helpers
 
