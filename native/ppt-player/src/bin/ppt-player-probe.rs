@@ -26,6 +26,8 @@ struct Args {
     timeline: Option<f64>,
     /// Say where the time of one picture of this slide goes, and stop.
     split: Option<usize>,
+    /// Play every transition and animation step from this slide on, and stop.
+    steps: Option<usize>,
     /// Extra fonts, as the player takes them.
     fonts: Option<PathBuf>,
     /// Print how the deck's text breaks into lines, and stop.
@@ -201,6 +203,8 @@ fn play_transition(player: &mut Player, args: &Args, slide: usize, paced: bool) 
 
 #[path = "ppt-player-probe/split.rs"]
 mod split;
+#[path = "ppt-player-probe/steps.rs"]
+mod steps;
 
 #[derive(Serialize)]
 struct WavSummary {
@@ -225,6 +229,7 @@ fn parse_args() -> Result<Args, String> {
     let mut bench_frames: Option<usize> = None;
     let mut timeline: Option<f64> = None;
     let mut split: Option<usize> = None;
+    let mut steps: Option<usize> = None;
     let mut fonts: Option<PathBuf> = None;
     let mut lines = false;
 
@@ -244,6 +249,7 @@ fn parse_args() -> Result<Args, String> {
             "--seconds" => seconds_per_slide = next(&mut i, "--seconds")?.parse().map_err(|e| format!("bad --seconds: {e}"))?,
             "--timeline" => timeline = Some(next(&mut i, "--timeline")?.parse().map_err(|e| format!("bad --timeline: {e}"))?),
             "--split" => split = Some(next(&mut i, "--split")?.parse().map_err(|e| format!("bad --split: {e}"))?),
+            "--steps" => steps = Some(next(&mut i, "--steps")?.parse().map_err(|e| format!("bad --steps: {e}"))?),
             "--font-dir" => fonts = Some(PathBuf::from(next(&mut i, "--font-dir")?)),
             "--lines" => lines = true,
             "--bench" => bench_frames = Some(next(&mut i, "--bench")?.parse().map_err(|e| format!("bad --bench: {e}"))?),
@@ -262,6 +268,7 @@ fn parse_args() -> Result<Args, String> {
         bench_frames,
         timeline,
         split,
+        steps,
         fonts,
         lines,
     })
@@ -289,6 +296,10 @@ fn run() -> Result<(), String> {
 
     if let Some(slide) = args.split {
         return split::run(&args.file, slide.saturating_sub(1), args.width, args.height);
+    }
+
+    if let Some(first) = args.steps {
+        return steps::run(&args, first);
     }
 
     if let Some(slide_secs) = args.timeline {
