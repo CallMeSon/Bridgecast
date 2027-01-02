@@ -105,7 +105,9 @@ await run({}, 'https://bridgecast-slides.example/', async (app, page, reads, win
       async (name) => (await fetch(`/${name}`)).headers.get('content-security-policy'),
       file
     )
-    check(/script-src 'self'(;|$)/.test(policy ?? ''), `${file} runs only the app's own scripts`)
+    // Tauri adds 'self' again and a hash or nonce for each script of its own.
+    const own = /script-src( '(self|(nonce|sha256)-[^']+)')+(;|$)/.test(policy ?? '')
+    check(own, `${file} runs only the app's own scripts (${policy})`)
   }
   const [popout] = await Promise.all([
     app.waitForEvent('window'),
