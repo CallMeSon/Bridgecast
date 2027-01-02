@@ -408,7 +408,7 @@ export const DockArea = memo(function DockArea({
     touchedAt: -1,
     // A window resize in progress: when it began, and whether the layout was unmodified then.
     resizeWin: null as { start: number; end: number; cleanBefore: boolean } | null,
-    // What the last settle took for cleanBefore: read by the e2e `why` only.
+    // The last cleanBefore a resize was judged with: read by the e2e `why` only.
     cleanBefore: true,
     restoreGen: 0,
     // Layout changes run one after the other (a pop-out opens later than fromJSON returns).
@@ -443,10 +443,27 @@ export const DockArea = memo(function DockArea({
     state.touchedAt = -1
   }
 
+  // Only the dock's size is new and nobody acted: the window's doing (see resize.ts).
+  const onlyResized = (api: DockviewApi, live: Signature): boolean => {
+    const win = state.resizeWin
+    state.cleanBefore = win ? win.cleanBefore : !state.announced.modified
+    return rebaselineAfterResize({
+      hasBaseline: state.baseline !== null,
+      cleanBefore: state.cleanBefore,
+      sizeChanged: api.width !== state.baselineSize[0] || api.height !== state.baselineSize[1],
+      touchedInWindow: state.touchedAt >= (win?.start ?? 0),
+      // A narrow-window merge or its restore is the resize's doing, not the operator's.
+      sameShape: live.shape === state.baseline?.shape || state.rules.reshaped
+    })
+  }
+
+  // A resize the settle has not reached yet is not a change either: the answer is the same before
+  // and after it (#242).
   const isModified = (): boolean => {
     const api = apiRef.current
     const live = api && liveSignature(api)
-    return !live || !state.baseline || !sameLayout(live, state.baseline)
+    if (!live || !state.baseline) return true
+    return !sameLayout(live, state.baseline) && !onlyResized(api, live)
   }
 
   const handle = useMemo<DockHandle>(() => {
@@ -674,22 +691,7 @@ export const DockArea = memo(function DockArea({
       // Mid-merge: the resize's own settle looks once it is done.
       if (state.rules.running) return
       const live = liveSignature(api)
-      const win = state.resizeWin
-      state.cleanBefore = win ? win.cleanBefore : !state.announced.modified
-      if (
-        live &&
-        rebaselineAfterResize({
-          hasBaseline: state.baseline !== null,
-          cleanBefore: state.cleanBefore,
-          sizeChanged:
-            api.width !== state.baselineSize[0] || api.height !== state.baselineSize[1],
-          touchedInWindow: state.touchedAt >= (win?.start ?? 0),
-          // A narrow-window merge or its restore is the resize's doing, not the operator's.
-          sameShape: live.shape === state.baseline?.shape || state.rules.reshaped
-        })
-      ) {
-        takeBaseline()
-      }
+      if (live && onlyResized(api, live)) takeBaseline()
       state.rules.reshaped = false
     }
     const changed = (): void => {
