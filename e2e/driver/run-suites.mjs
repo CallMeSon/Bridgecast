@@ -21,7 +21,7 @@ const here = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(here)
 const root = path.resolve(__dirname, '../..')
 
-/** The parallel jobs of ci.yml (Electron) and tauri.yml (`--group=N`), balanced by run time. */
+/** The parallel jobs of tauri.yml (`--group=N`), balanced by run time (plus legacy Electron groups). */
 export const GROUPS = {
   electron: [
     ['smoke', 'network', 'native', 'preview', 'keep-awake', 'focus'],
@@ -31,7 +31,7 @@ export const GROUPS = {
     ['dock'],
     ['smoke', 'popout', 'network'],
     ['layouts', 'layout', 'update'],
-    ['soak', 'settings', 'clicker'],
+    ['focus', 'settings', 'clicker'],
     [
       'preview',
       'close-on-air',

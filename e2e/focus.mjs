@@ -1,7 +1,7 @@
-// The keyboard focus line in real Electron: for one control of each kind, reached with Tab, the line
+// The keyboard focus line in the built app: for one control of each kind, reached with Tab, the line
 // is 1.5px, lies inside the control's box (link buttons and slider thumbs: outside), moves nothing,
 // and has 3:1 against what is beside it in dark and light with every accent. Checked on the pixels.
-// Run: npm run test:e2e:focus   (builds first; FOCUS_SHOTS=<dir> also writes the two pictures)
+// Run: npm run test:e2e:tauri -- focus   (or test:e2e:focus on Electron; FOCUS_SHOTS=<dir> writes PNGs)
 //
 // The app surfaces are checked in the built app, the single controls in the dev-only gallery.
 import react from '@vitejs/plugin-react'
@@ -12,7 +12,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { getBackend, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { decodePng, encodePng, encodeSolidPng } from './driver/png.mjs'
 
@@ -46,7 +46,7 @@ fs.writeFileSync(
 
 // Two device pixels per CSS pixel, so 1.5px is exactly three pixels of the picture.
 const launch = (env) =>
-  launchElectron({
+  launchApp({
     args: ['--force-device-scale-factor=2'],
     env: {
       PPT_SHARE_USER_DATA: userData,
@@ -248,16 +248,19 @@ try {
 }
 
 // ---- One control of each kind, in the gallery.
+// Tauri's main window allows http://localhost:1420 (its dev origin) in on_navigation.
+const tauri = getBackend() === 'tauri'
 const server = await createServer({
   configFile: false,
   root: path.join(root, 'src/renderer'),
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@renderer': path.join(root, 'src/renderer/src') } },
-  server: { host: '127.0.0.1', port: 0 },
+  server: { host: tauri ? 'localhost' : '127.0.0.1', port: tauri ? 1420 : 0, strictPort: tauri },
   logLevel: 'error'
 })
 await server.listen()
-const url = `http://127.0.0.1:${server.httpServer.address().port}/?gallery=1#gallery`
+const host = tauri ? 'localhost' : '127.0.0.1'
+const url = `http://${host}:${server.httpServer.address().port}/?gallery=1#gallery`
 app = await launch({})
 try {
   const page = await app.firstWindow()
@@ -313,7 +316,7 @@ try {
 } finally {
   await app.close()
   await server.close()
-  fs.rmSync(userData, { recursive: true, force: true })
+  fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }
 
 /** All the crops of one theme on one sheet. */
