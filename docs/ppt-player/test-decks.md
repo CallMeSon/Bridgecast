@@ -43,8 +43,10 @@ Run behind this list: https://github.com/CallMeSon/Bridgecast/actions/runs/53277
 - Both systems open and draw all 498 slides. No crash, panic, hang or empty picture.
 - 226 animation steps and 156 transitions played, 240 of 241 slides in the show (233 is hidden).
 - SmartArt is drawn. Charts, many animation effects and some transitions are simpler or wrong.
-- The player itself reports only seven simpler entrance effects, the still 3D models and the stand-in
-  fonts. The rest is silent.
+- Slides at rest were then compared with PowerPoint's own pictures of both decks, which showed more
+  faults than the first look: charts, eight SmartArt layouts, WordArt and a few shapes.
+- The player reports the simpler, wrong and missing items (see "What the player reports itself"). The
+  run behind this list is older and shows only some of those notices.
 
 ## Time, memory and speed
 
@@ -82,12 +84,17 @@ Sans and Carlito (same line breaks). One frame count differs, on the video slide
 
 ### Slides at rest (`all-effects.pptx`)
 
+Compared with PowerPoint's own pictures (made on the owner's PC, 1080 high, side by side by eye).
+"Right" means no difference seen that way.
+
 - **Right:** every slide not named here.
-- **Simpler:** 216 WordArt, styles 8, 9 and 10 are nearly invisible (light fill, inner shadow and
-  outline effects). 228 "3D model: still" to 232: the still poster picture, because the model in the
-  deck has no normals (reported).
-- **Wrong, to confirm in PowerPoint:** 222 "Preset shapes 6": the Help and Information action buttons
-  are plain circles without "?" and "i".
+- **Simpler:** 216 WordArt: PowerPoint shows styles 8 to 12 clearly; the player shows 8, 9 and 10
+  nearly invisible and 11 and 12 without their blue and green. 222 and 238: action button icons are
+  smaller and paler. 227: the soft edge is much blurrier. 228 "3D model: still" to 232: the still
+  poster picture, because the model in the deck has no normals (reported).
+- **Wrong:** 221 Vertical and Horizontal Scroll: the rolled ends are flat ellipses. 222: the Help and
+  Information action buttons are plain circles without "?" and "i".
+- Too small to list or report: the reflection on 227 does not mirror the words.
 
 ### Entrance (slides 2-10) and exit (slides 16-24)
 
@@ -159,33 +166,53 @@ Sans and Carlito (same line breaks). One frame count differs, on the video slide
 
 ### SmartArt (`smartart-charts.pptx`, slides 1 and 3-177)
 
-- **Right:** all 176 layouts are drawn with their text. Picture layouts show empty places (the deck
-  puts no pictures in them).
-- **To confirm in PowerPoint:** 134 Basic Pyramid and 135 Inverted Pyramid: a word is cut by the
-  triangle, white on white.
+- **Right:** all 176 layouts are drawn with their shapes and text, in PowerPoint's colours but for
+  the eight below. Picture layouts show empty places (the deck puts no pictures in them).
+- **Wrong:** 134 Basic Pyramid and 135 Inverted Pyramid: PowerPoint writes in black, the player in
+  white, so the word at the tip is cut, white on white. 35 Table List: the heading is black, not
+  white. 144, 150 and 151: black text where PowerPoint writes white. 159 and 160 Numbered Dots: some
+  numbers are black, not white.
 
 ### Charts (slides 2 and 178-256) and equation (257)
 
-- **Right:** 2, 189-190, 194-196 column and bar (clustered, stacked, stacked 100), 178 XY Scatter, 179
-  Radar, 180 Doughnut, 185 Area, 186 Line, 187 Pie, 200 Line Stacked, 202 Line Markers, 213 Area
-  Stacked (the fills are see-through; compare with PowerPoint), 218-219 Radar, 225 Stock HLC, 226 Stock
-  OHLC, 251 Histogram, 252 Waterfall, 254 Box whisker, 256 Funnel.
-- **Right, some small labels clipped or missing:** 250 Treemap, 253 Sunburst.
+- **Right:** 2, 189-190, 195-196 column and stacked bar, 178 XY Scatter, 179 Radar, 186 Line, 200
+  Line Stacked, 202 Line Markers, 218 Radar Markers, 252 Waterfall, 254 Box whisker, 256 Funnel.
 - **Simpler:** 181-184, 191-193, 197-199, 215 the 3D pie, line, column, bar and area charts are flat.
-  206-207 Pie Exploded and 217 Doughnut Exploded are not exploded. 229-249 Cylinder, Cone and Pyramid
-  are flat bars. 203-204 Line Markers Stacked (and 100) show no markers.
-- **Wrong:** 188 Bubble and 224 Bubble 3D (a line with points, no bubbles). 201 and 204 Line Stacked
-  100, 214 and 216 Area Stacked 100 (the axis runs to 1400 %). 205 Pie of Pie and 208 Bar of Pie (the
-  second plot is missing). 209-212 XY Scatter smooth and lines (dots only). 220-223 Surface (drawn as
-  line charts). 227-228 Stock VHLC and VOHLC (volume bars only, no prices). 255 Pareto (one bar, no
-  categories, no line).
+  185 Area and 219 Radar Filled: the areas are see-through, PowerPoint fills them solid. 206-207 Pie
+  Exploded and 217 Doughnut Exploded are not exploded. 229-249 Cylinder, Cone and Pyramid are flat
+  bars. 203-204 Line Markers Stacked (and 100) show no markers. 253 Sunburst: other segment order,
+  paler, fewer labels.
+- **Wrong:** 180 and 217 Doughnut: one ring of three. 181, 187 and 205-208 the pie charts have no
+  title "Series 1". 188 Bubble and 224 Bubble 3D (a line with points, no bubbles). 194, 197, 232, 239
+  and 246 clustered bars: the series of each group are in the opposite order. 201 and 204 Line Stacked
+  100, 214 and 216 Area Stacked 100 (the axis runs to 1400 %). 213-216 stacked areas: the upper series cover
+  the lower ones, see-through, and the colours mix. 205 Pie of Pie and 208 Bar of Pie (the second plot is missing). 209-212 XY
+  Scatter smooth and lines (dots only). 220-223 Surface (drawn as line charts). 225-228 Stock: the
+  dates under the chart are numbers such as 37377. 227-228 Stock VHLC and VOHLC also show volume bars
+  only, no prices. 250 Treemap: extra headings and numbers, paler colours. 251 Histogram: the bins
+  are labelled "(5.04, 9.07]" where PowerPoint has "(5, 9]". 255 Pareto (one bar, no categories, no
+  line).
 - **Wrong:** 257 Equation: tiny instead of 40 pt.
+- Not listed or reported: many value axes have other steps and another top value (5.5 in steps of
+  0.5 where PowerPoint has 6 in steps of 1; on radar 6 where PowerPoint has 5). The values read the
+  same.
 
 ### What the player reports itself
 
-Only these are in its notices: 2.3, 2.5, 3.3, 4.2, 4.6, 5.2, 5.3 as "plays as a simple fade" (4.6
-Strips does draw a wipe), slides 228-232 as "3D model shows as a still picture", and the stand-in
-fonts. Everything else in this list, the exit fades and all chart faults included, is silent.
+Its notices name everything above that is simpler, wrong or missing, read from the file, plus the
+stand-in fonts. The one table is `native/ppt-player/src/notices.rs` (3D stills stay in `model3d/`);
+a repaired effect, transition or chart loses its line there. `native/ppt-player/tests/notices.txt`
+is what both decks say, slide by slide.
+
+- A slide says one line for all effects that show the same thing.
+- 4.6 Strips has no notice: it draws a wipe.
+- 10.4 Shimmer is an emphasis in the file, so the shape is rightly there before its click. The notice
+  says that a short change of size plays instead.
+- 228-232 say "3D model shows as a still picture", which covers the missing 3D animation.
+- SmartArt notices go by layout, so they name the eight layouts of the deck and no other.
+- No notice for "To confirm in PowerPoint" or "by ear" (204, 214), nor for what was not tested.
+- The words, the chart type and the transition are read from the file, not from the drawing: a fault
+  that is not in the table stays silent.
 
 ## Before the player can be the only way on Linux
 
@@ -199,10 +226,9 @@ fonts. Everything else in this list, the exit fades and all chart faults include
 - **Sound.** Every sound slide gives a signal on both systems (one WAV). Loudness, trim, fade, loop
   and start time are not checked, the test video has no sound track, and the way from
   `ppt-player-host` to Bridgecast's mixer was not run.
-- **Faults.** The wrong and missing items above, and a warning before the show for the ones that stay:
-  today most are silent.
+- **Faults.** The wrong and missing items above. The player names them, but does not repair them.
 
-## PowerPoint's own pictures, for later
+## PowerPoint's own pictures
 
 On the owner's PC, with PowerPoint closed, this writes only the slide pictures of both decks, no video:
 
@@ -210,13 +236,13 @@ On the owner's PC, with PowerPoint closed, this writes only the slide pictures o
 powershell -ExecutionPolicy Bypass -File native/ppt-player/tools/powerpoint-reference.ps1 -SlidesOnly -Out <folder>
 ```
 
-It writes `<folder>/all-effects/` and `<folder>/smartart-charts/`. It should take a few minutes for the
-498 slides (an estimate of 2 to 8, not measured). The pictures show slides at rest, so they settle the
-charts, SmartArt, WordArt and shapes, not the animations and transitions.
+It writes `<folder>/all-effects/` and `<folder>/smartart-charts/`. The list above was compared with
+one such run (241 and 257 pictures). The pictures show slides at rest, so they settle charts,
+SmartArt, WordArt and shapes, not animations and transitions.
 
 ## Not checked
 
-- Anything against PowerPoint itself.
+- Animations and transitions against PowerPoint itself: only slides at rest were compared.
 - Sound by ear: loudness, start time, trim, fade and loop.
 - Real show hardware, any graphics card, macOS.
 - Animated SmartArt and charts (none in the decks), Zoom, clicks on links and triggers.

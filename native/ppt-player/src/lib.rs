@@ -12,6 +12,7 @@ mod layers;
 mod media;
 mod model3d;
 mod morph;
+mod notices;
 mod render;
 mod svg;
 mod transition;

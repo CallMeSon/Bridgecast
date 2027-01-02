@@ -1,0 +1,184 @@
+all-effects 2: The entrances Blinds and Checkerboard play as a simple fade.
+all-effects 3: The entrances Crawl and Dissolve play as a simple fade.
+all-effects 4: The entrances Random Bars, Spiral and Stretch play as a simple fade.
+all-effects 5: The entrances Swivel, Wedge, Wheel and Zoom play as a simple fade.
+all-effects 6: The entrances Boomerang, Color Reveal, Ease In and Float play as a simple fade.
+all-effects 7: The entrances Light Speed, Pinwheel, Swish and Thin Line play as a simple fade.
+all-effects 8: The entrances Unfold, Whip and Center Revolve play as a simple fade.
+all-effects 9: The entrances Sling, Stretchy, Zip and Arc Up play as a simple fade.
+all-effects 10: The entrances Glide, Flip and Fold play as a simple fade.
+all-effects 16: The exits Blinds and Checkerboard play as a simple fade.
+all-effects 17: The exits Crawl and Dissolve play as a simple fade.
+all-effects 18: The exits Random Bars, Spiral and Stretch play as a simple fade.
+all-effects 19: The exits Swivel, Wedge, Wheel and Zoom play as a simple fade.
+all-effects 20: The exits Boomerang, Color Reveal, Ease In and Float play as a simple fade.
+all-effects 21: The exits Light Speed, Pinwheel, Swish and Thin Line play as a simple fade.
+all-effects 22: The exits Unfold, Whip and Center Revolve play as a simple fade.
+all-effects 23: The exits Sling, Stretchy, Zip and Arc Up play as a simple fade.
+all-effects 24: The exits Glide, Flip and Fold play as a simple fade.
+all-effects 3: The entrance Flash Once fades without the flash.
+all-effects 17: The exit Flash Once fades without the flash.
+all-effects 5: The entrance Random Effects happens without an animation.
+all-effects 19: The exit Random Effects happens without an animation.
+all-effects 6: The entrance Credits is a long fade without scrolling.
+all-effects 20: The exit Credits is a long fade without scrolling.
+all-effects 23: The exit Faded Zoom grows huge instead of shrinking.
+all-effects 10: The emphasis Shimmer plays as a short change of size.
+all-effects 11: The emphasis effects Change Font and Change Font Style never play.
+all-effects 11: The emphasis Change Font Color changes the fill colour, not the text colour.
+all-effects 11: The emphasis Change Font Size grows the whole shape, not just the text.
+all-effects 12: The emphasis Change Line Color changes the fill colour, not the outline.
+all-effects 12: The emphasis Bold Flash darkens the shape instead.
+all-effects 12: The emphasis Blast plays as a short change of size.
+all-effects 12: The emphasis Bold Reveal never plays.
+all-effects 13: The emphasis effects Brush On Color, Brush On Underline, Color Wave and Complementary Color 2 play as a short change of size.
+all-effects 14: The emphasis effects Contrasting Color, Pulse and Grow With Color play as a short change of size.
+all-effects 14: The emphasis Desaturate may not show.
+all-effects 15: The emphasis effects Style Emphasis and Vertical Grow play as a short change of size.
+all-effects 37: Text that animates by word or letter moves a whole paragraph at a time.
+all-effects 38: Clicking a shape starts nothing: its animation never plays.
+all-effects 61: The transition Uncover from a corner is over in about a third of its time.
+all-effects 62: The transition Uncover from a corner is over in about a third of its time.
+all-effects 63: The transition Uncover from a corner is over in about a third of its time.
+all-effects 64: The transition Uncover from a corner is over in about a third of its time.
+all-effects 79: The transition Box Out shows a small copy of the slide zooming, and ends early.
+all-effects 80: The transition Box In shows a small copy of the slide zooming, and ends early.
+all-effects 99: The transition Wheel with 2 spokes shows one spoke only.
+all-effects 100: The transition Wheel with 3 spokes shows one spoke only.
+all-effects 101: The transition Wheel with 4 spokes shows one spoke only.
+all-effects 102: The transition Wheel with 8 spokes shows one spoke only.
+all-effects 123: The transition Conveyor plays as a simple cross-fade.
+all-effects 124: The transition Conveyor plays as a simple cross-fade.
+all-effects 127: The transition Window plays as a simple cross-fade.
+all-effects 128: The transition Window plays as a simple cross-fade.
+all-effects 131: The transition Fly Through plays as a simple cross-fade.
+all-effects 132: The transition Fly Through plays as a simple cross-fade.
+all-effects 133: The transition Fly Through plays as a simple cross-fade.
+all-effects 134: The transition Fly Through plays as a simple cross-fade.
+all-effects 135: The transition Reveal plays as a simple cross-fade.
+all-effects 136: The transition Reveal plays as a simple cross-fade.
+all-effects 137: The transition Reveal Through Black plays as a fade through black.
+all-effects 138: The transition Reveal Through Black plays as a fade through black.
+all-effects 140: The transition Ferris Wheel plays as a simple cross-fade.
+all-effects 141: The transition Ferris Wheel plays as a simple cross-fade.
+all-effects 159: The transition Rotate plays as a simple cross-fade.
+all-effects 160: The transition Rotate plays as a simple cross-fade.
+all-effects 161: The transition Rotate plays as a simple cross-fade.
+all-effects 162: The transition Rotate plays as a simple cross-fade.
+all-effects 167: The transition Orbit plays as a simple cross-fade.
+all-effects 168: The transition Orbit plays as a simple cross-fade.
+all-effects 169: The transition Orbit plays as a simple cross-fade.
+all-effects 170: The transition Orbit plays as a simple cross-fade.
+all-effects 171: The transition Pan plays as a simple cross-fade.
+all-effects 172: The transition Pan plays as a simple cross-fade.
+all-effects 173: The transition Pan plays as a simple cross-fade.
+all-effects 174: The transition Pan plays as a simple cross-fade.
+all-effects 187: The transition Page Curl plays as a straight wipe without the curl.
+all-effects 188: The transition Page Curl plays as a straight wipe without the curl.
+all-effects 189: The transition Page Curl plays as a straight wipe without the curl.
+all-effects 190: The transition Page Curl plays as a straight wipe without the curl.
+all-effects 207: A video set to start at a bookmark starts at the beginning.
+all-effects 216: Text with an inner shadow may be very pale or lose its colour.
+all-effects 228: 3D model shows as a still picture.
+all-effects 229: 3D model shows as a still picture.
+all-effects 230: 3D model shows as a still picture.
+all-effects 231: 3D model shows as a still picture.
+all-effects 232: 3D model shows as a still picture.
+smartart-charts 181: A 3D chart is drawn flat.
+smartart-charts 182: A 3D chart is drawn flat.
+smartart-charts 183: A 3D chart is drawn flat.
+smartart-charts 184: A 3D chart is drawn flat.
+smartart-charts 191: A 3D chart is drawn flat.
+smartart-charts 192: A 3D chart is drawn flat.
+smartart-charts 193: A 3D chart is drawn flat.
+smartart-charts 197: A 3D chart is drawn flat.
+smartart-charts 198: A 3D chart is drawn flat.
+smartart-charts 199: A 3D chart is drawn flat.
+smartart-charts 207: A 3D chart is drawn flat.
+smartart-charts 215: A 3D chart is drawn flat.
+smartart-charts 216: A 3D chart is drawn flat.
+smartart-charts 188: A bubble chart is drawn as a line with points, without bubbles.
+smartart-charts 224: A bubble chart is drawn as a line with points, without bubbles.
+smartart-charts 201: A 100% stacked line or area chart shows wrong numbers on its axis.
+smartart-charts 204: A 100% stacked line or area chart shows wrong numbers on its axis.
+smartart-charts 214: A 100% stacked line or area chart shows wrong numbers on its axis.
+smartart-charts 216: A 100% stacked line or area chart shows wrong numbers on its axis.
+smartart-charts 203: A stacked line chart is drawn without its point markers.
+smartart-charts 204: A stacked line chart is drawn without its point markers.
+smartart-charts 205: The second plot of a pie-of-pie or bar-of-pie chart is missing.
+smartart-charts 208: The second plot of a pie-of-pie or bar-of-pie chart is missing.
+smartart-charts 206: An exploded pie or doughnut chart is drawn whole.
+smartart-charts 207: An exploded pie or doughnut chart is drawn whole.
+smartart-charts 217: An exploded pie or doughnut chart is drawn whole.
+smartart-charts 209: An XY scatter chart shows its points without the lines.
+smartart-charts 210: An XY scatter chart shows its points without the lines.
+smartart-charts 211: An XY scatter chart shows its points without the lines.
+smartart-charts 212: An XY scatter chart shows its points without the lines.
+smartart-charts 220: A surface chart is drawn as a line chart.
+smartart-charts 221: A surface chart is drawn as a line chart.
+smartart-charts 222: A surface chart is drawn as a line chart.
+smartart-charts 223: A surface chart is drawn as a line chart.
+smartart-charts 227: A stock chart with volume shows only the volume bars, without prices.
+smartart-charts 228: A stock chart with volume shows only the volume bars, without prices.
+smartart-charts 229: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 230: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 231: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 232: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 233: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 234: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 235: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 236: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 237: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 238: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 239: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 240: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 241: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 242: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 243: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 244: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 245: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 246: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 247: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 248: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 249: Cylinder, cone and pyramid bars are drawn as flat bars.
+smartart-charts 255: A Pareto chart shows one bar, without its categories and line.
+smartart-charts 257: An equation is drawn as small plain text.
+all-effects 221: The rolled ends of a scroll shape are drawn flat.
+all-effects 222: The action buttons have simpler icons, and Help and Information have none.
+all-effects 227: A soft edge is much blurrier.
+all-effects 238: The action buttons have simpler icons.
+smartart-charts 134: This SmartArt pyramid can show white words that are cut off at the tip.
+smartart-charts 135: This SmartArt pyramid can show white words that are cut off at the tip.
+smartart-charts 35: This SmartArt layout can show its text in another colour.
+smartart-charts 144: This SmartArt layout can show its text in another colour.
+smartart-charts 150: This SmartArt layout can show its text in another colour.
+smartart-charts 151: This SmartArt layout can show its text in another colour.
+smartart-charts 159: This SmartArt layout can show its text in another colour.
+smartart-charts 160: This SmartArt layout can show its text in another colour.
+smartart-charts 180: A doughnut chart with several series shows only the first one.
+smartart-charts 217: A doughnut chart with several series shows only the first one.
+smartart-charts 181: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 187: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 205: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 206: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 207: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 208: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 184: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 185: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 213: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 214: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 215: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 216: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 219: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 194: A clustered bar chart lists its series in the opposite order.
+smartart-charts 197: A clustered bar chart lists its series in the opposite order.
+smartart-charts 232: A clustered bar chart lists its series in the opposite order.
+smartart-charts 239: A clustered bar chart lists its series in the opposite order.
+smartart-charts 246: A clustered bar chart lists its series in the opposite order.
+smartart-charts 225: The dates on a chart axis show as numbers.
+smartart-charts 226: The dates on a chart axis show as numbers.
+smartart-charts 227: The dates on a chart axis show as numbers.
+smartart-charts 228: The dates on a chart axis show as numbers.
+smartart-charts 250: A treemap chart shows extra headings and numbers, in paler colours.
+smartart-charts 251: A histogram can label its bins with other numbers.
+smartart-charts 253: A sunburst chart puts its segments in another order and drops some labels.

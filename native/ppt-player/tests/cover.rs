@@ -53,9 +53,9 @@ fn a_split_in_uncovers_from_the_sides_at_full_strength() {
 #[test]
 fn an_entrance_played_as_a_fade_is_named() {
     let player = deck("wheel", "1");
-    let named: Vec<_> = player.unsupported().iter().filter(|u| u.kind == "entrance_as_fade").collect();
+    let named: Vec<_> = player.unsupported().iter().filter(|u| u.kind == "not_as_powerpoint").collect();
     assert_eq!(named.len(), 1, "{:?}", player.unsupported());
-    assert_eq!((named[0].slide, named[0].detail.as_str()), (1, "Wheel on 'Box' is played as a simple fade"));
+    assert_eq!((named[0].slide, named[0].detail.as_str()), (1, "The entrance Wheel plays as a simple fade."));
 }
 
 /// A full-slide picture's worth of work: 41 boxes uncovering at once, against the same boxes
