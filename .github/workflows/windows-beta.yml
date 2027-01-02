@@ -4,22 +4,22 @@
 # - The Beta has its own app id, name, install folder and data folder, so it installs next to
 #   Bridgecast and never replaces it; it never offers updates.
 # - Unsigned (no code signing certificate): SmartScreen warns on the first run.
+# Only on the branch release/0.6.2: started by hand it builds the real Bridgecast instead (job
+# `product`), with the steps and names of scripts/release.mjs, and keeps it as an artifact. It publishes
+# nothing. It also lists every packed file and compares that list with the installer of 0.6.1.
 name: Windows Beta build
 
 on:
   push:
     branches: [test/mac-build, test/win-build]
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Commit or branch to build from (defaults to the pushed ref)
-        required: false
 
 permissions:
   contents: read
 
 jobs:
   win:
+    if: github.event_name == 'push'
     runs-on: windows-latest
     defaults:
       run:
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -74,5 +74,81 @@ jobs:
         with:
           name: bridgecast-beta-win-setup
           path: dist/*-setup.exe
+          retention-days: 14
+          if-no-files-found: error
+
+  product:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Checked-out commit
+        run: git log -1 --format='BUILD FROM %H %s'
+      - run: npm ci
+      - name: PowerPoint slide show helper
+        run: dotnet build native/ppt-bridge/PptBridge.csproj -c Release --nologo
+      - name: WebView2 page helper
+        run: dotnet build native/web-bridge/WebBridge.csproj -c Release --nologo
+      - name: Clicker keyboard hook helper
+        run: dotnet build native/key-bridge/KeyBridge.csproj -c Release --nologo
+      # Not in the repo. The same files as in tauri-installer.yml, from the project's public release.
+      - name: OMT libraries
+        run: |
+          $url = 'https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip'
+          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\omt.zip"
+          Expand-Archive "$env:RUNNER_TEMP\omt.zip" "$env:RUNNER_TEMP\omt"
+          $want = @{
+            'libomt.dll' = '673b1d33222295f1c9190c54cefc89d5e322301702532e2c8fe78a16e8aa28da'
+            'libvmx.dll' = 'effd2eb33a85689da940ab6744cf8931448445144c5d7991ac50908800af19be'
+          }
+          foreach ($n in $want.Keys) {
+            $f = "$env:RUNNER_TEMP\omt\Libraries\Winx64\$n"
+            if ((Get-FileHash $f).Hash -ne $want[$n]) { throw "$n is not the expected file" }
+            Copy-Item $f resources/omt/win/
+          }
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
+      - name: The packed files, beside those of 0.6.1
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          mkdir -p lists old
+          cp "dist/bridgecast-$version-setup.exe" "dist/bridgecast-$version-setup.exe.blockmap" dist/latest.yml lists/
+          gh release download v0.6.1 --pattern '*-setup.exe' --dir old
+          list() { # <installer> <work folder> <list>
+            7z x -y "$1" "-o$2/setup" > /dev/null
+            7z x -y "$2/setup/\$PLUGINSDIR/app-64.7z" "-o$2/all/app" > /dev/null
+            rm "$2/setup/\$PLUGINSDIR/app-64.7z"
+            mv "$2/setup" "$2/all/installer"
+            npx --no-install asar extract "$2/all/app/resources/app.asar" "$2/all/app.asar"
+            files() { (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 "${@:2}"); }
+            paste <(files "$2/all" stat -c $'%n\t%s') <(files "$2/all" sha256sum | cut -c1-64) |
+              sed 's|^\./||' > "$3"
+          }
+          list "lists/bridgecast-$version-setup.exe" "$RUNNER_TEMP/new" "lists/files-$version.txt"
+          list old/bridgecast-0.6.1-setup.exe "$RUNNER_TEMP/old" lists/files-0.6.1.txt
+          diff lists/files-0.6.1.txt "lists/files-$version.txt" > lists/difference.txt || true
+          wc -l lists/files-*.txt
+          cat lists/latest.yml lists/difference.txt
+          for need in ppt-bridge/ppt-bridge.exe web-bridge/web-bridge.exe key-bridge/key-bridge.exe omt/libomt.dll omt/libvmx.dll scripts/export-pptx.ps1; do
+            grep -qF "app/resources/$need"$'\t' "lists/files-$version.txt" || { echo "missing: $need"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridgecast-0.6.2-setup
+          path: lists/*
           retention-days: 14
           if-no-files-found: error
