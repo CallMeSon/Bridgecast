@@ -134,14 +134,45 @@ fn transition(t: &XmlEl) -> Option<String> {
 /// The charts of one chart part.
 fn chart(root: &XmlEl) -> Vec<&'static str> {
     let mut out = Vec::new();
-    let Some(area) = first(root, "plotArea", 0) else { return out };
-    if all(area, "series").iter().any(|s| s.attr("layoutId") == Some("paretoLine")) {
+    let Some(chart) = first(root, "chart", 0) else { return out };
+    let Some(area) = first(chart, "plotArea", 0) else { return out };
+    // The kinds PowerPoint 2016 added name their series by `layoutId`.
+    let series = all(area, "series");
+    let laid_out = |id: &str| series.iter().any(|s| s.attr("layoutId") == Some(id));
+    if laid_out("paretoLine") {
         out.push("A Pareto chart shows one bar, without its categories and line.");
+    } else if series.iter().any(|s| has_tag_recursive(s, "binning", 0)) {
+        out.push("A histogram can label its bins with other numbers.");
+    }
+    if laid_out("treemap") {
+        out.push("A treemap chart shows extra headings and numbers, in paler colours.");
+    }
+    if laid_out("sunburst") {
+        out.push("A sunburst chart puts its segments in another order and drops some labels.");
+    }
+    if area.child("dateAx").is_some() {
+        out.push("The dates on a chart axis show as numbers.");
     }
     let val = |el: &XmlEl, name: &str| first(el, name, 0).and_then(|e| e.attr("val")).map(str::to_string);
     for group in area.elements().filter(|e| e.local().ends_with("Chart")) {
         let kind = group.local();
         let grouping = val(group, "grouping").unwrap_or_default();
+        let several = group.children_named("ser").nth(1).is_some();
+        match kind {
+            "areaChart" | "area3DChart" => out.push(SEE_THROUGH),
+            "radarChart" if val(group, "radarStyle").as_deref() == Some("filled") => out.push(SEE_THROUGH),
+            "doughnutChart" if several => out.push("A doughnut chart with several series shows only the first one."),
+            _ => {}
+        }
+        // A pie draws one series, yet PowerPoint gives no title of its own once there are more.
+        let untitled = chart.child("title").is_none() && val(chart, "autoTitleDeleted").as_deref() != Some("1");
+        if matches!(kind, "pieChart" | "pie3DChart" | "ofPieChart") && several && untitled {
+            out.push("The title that PowerPoint gives this pie chart is missing.");
+        }
+        let clustered = matches!(grouping.as_str(), "" | "clustered");
+        if val(group, "barDir").as_deref() == Some("bar") && clustered && several {
+            out.push("A clustered bar chart lists its series in the opposite order.");
+        }
         match kind {
             "bubbleChart" => out.push("A bubble chart is drawn as a line with points, without bubbles."),
             "surfaceChart" | "surface3DChart" => out.push("A surface chart is drawn as a line chart."),
@@ -180,6 +211,39 @@ fn chart(root: &XmlEl) -> Vec<&'static str> {
         }
     }
     out
+}
+
+const SEE_THROUGH: &str = "The filled areas of a chart are see-through, so the colours mix.";
+
+/// SmartArt layouts whose text the player colours unlike PowerPoint.
+fn smartart(root: &XmlEl) -> Option<&'static str> {
+    match root.attr("uniqueId")?.rsplit('/').next()? {
+        "pyramid1" | "pyramid3" => Some("This SmartArt pyramid can show white words that are cut off at the tip."),
+        "hList3"
+        | "BendingPictureSemiTransparentText"
+        | "ThemePictureAccent"
+        | "ThemePictureGrid"
+        | "NumberedDotsHorizontal"
+        | "NumberedDotsVertical" => Some("This SmartArt layout can show its text in another colour."),
+        _ => None,
+    }
+}
+
+/// The preset shapes of a slide that are drawn unlike PowerPoint, and its soft edges.
+fn shapes(root: &XmlEl, out: &mut Vec<String>) {
+    let presets: Vec<&str> = all(root, "prstGeom").into_iter().filter_map(|g| g.attr("prst")).collect();
+    let buttons = || presets.iter().filter(|p| p.starts_with("actionButton") && **p != "actionButtonBlank");
+    if buttons().any(|p| matches!(*p, "actionButtonHelp" | "actionButtonInformation")) {
+        out.push("The action buttons have simpler icons, and Help and Information have none.".into());
+    } else if buttons().next().is_some() {
+        out.push("The action buttons have simpler icons.".into());
+    }
+    if presets.iter().any(|p| matches!(*p, "verticalScroll" | "horizontalScroll")) {
+        out.push("The rolled ends of a scroll shape are drawn flat.".into());
+    }
+    if has_tag_recursive(root, "softEdge", 0) {
+        out.push("A soft edge is much blurrier.".into());
+    }
 }
 
 /// Every element of that name below `el`, itself included.
@@ -255,8 +319,8 @@ fn bookmarked_video(root: &XmlEl) -> bool {
     })
 }
 
-/// Every line for the slide whose XML is `root` and whose chart parts are `charts`.
-pub(crate) fn of_slide(root: &XmlEl, charts: &[XmlEl]) -> Vec<String> {
+/// Every line for the slide whose XML is `root`; `parts` are its chart and SmartArt layout parts.
+pub(crate) fn of_slide(root: &XmlEl, parts: &[XmlEl]) -> Vec<String> {
     let mut out = Vec::new();
     effects(root, &mut out);
     // The first one: the markup that replaces it for older PowerPoints comes after it.
@@ -276,8 +340,14 @@ pub(crate) fn of_slide(root: &XmlEl, charts: &[XmlEl]) -> Vec<String> {
         out.push("An equation is drawn as small plain text.".into());
     }
     if all(root, "rPr").into_iter().any(|r| has_tag_recursive(r, "innerShdw", 0)) {
-        out.push("Text with an inner shadow may be nearly invisible.".into());
+        out.push("Text with an inner shadow may be very pale or lose its colour.".into());
     }
-    out.extend(charts.iter().flat_map(chart).map(str::to_string));
+    shapes(root, &mut out);
+    // Two charts or diagrams with one fault make one line.
+    for line in parts.iter().flat_map(|p| chart(p).into_iter().chain(smartart(p))) {
+        if !out.iter().any(|l| l == line) {
+            out.push(line.into());
+        }
+    }
     out
 }

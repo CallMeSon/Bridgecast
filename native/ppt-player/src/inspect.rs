@@ -125,7 +125,7 @@ pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
         collect_am3d_shape_ids(root, &mut shape_ids, 0);
         collect_embedded_anim_targets(root, &mut shape_ids, 0);
         collect_splits(root, idx, &mut scan.split_subtypes, 0);
-        for line in notices::of_slide(root, &chart_parts(pkg, part_name)) {
+        for line in notices::of_slide(root, &drawn_parts(pkg, part_name)) {
             scan.xml_unsupported.push(UnsupportedItem {
                 slide: slide_num,
                 kind: "not_as_powerpoint".into(),
@@ -169,13 +169,13 @@ pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
     scan
 }
 
-/// The parsed chart parts a slide points at. One that cannot be read is skipped; the importer
+/// The parsed chart and SmartArt layout parts a slide points at. One that cannot be read is skipped; the importer
 /// reports it.
-fn chart_parts(pkg: &mut craft_opc::LazyPackage<'_>, slide: &str) -> Vec<deckcraft_pptx::XmlEl> {
+fn drawn_parts(pkg: &mut craft_opc::LazyPackage<'_>, slide: &str) -> Vec<deckcraft_pptx::XmlEl> {
     let rels = pkg.rels(slide).unwrap_or_default();
     rels.list
         .iter()
-        .filter(|r| !r.external && (r.ty.ends_with("/chart") || r.ty.ends_with("/chartEx")))
+        .filter(|r| !r.external && ["/chart", "/chartEx", "/diagramLayout"].iter().any(|t| r.ty.ends_with(t)))
         .filter_map(|r| {
             let bytes = pkg.read_limited(&r.target, 16 << 20).ok()??;
             Some(deckcraft_pptx::parse_xml(&bytes).ok()?.root)

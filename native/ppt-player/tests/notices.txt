@@ -78,7 +78,7 @@ all-effects 188: The transition Page Curl plays as a straight wipe without the c
 all-effects 189: The transition Page Curl plays as a straight wipe without the curl.
 all-effects 190: The transition Page Curl plays as a straight wipe without the curl.
 all-effects 207: A video set to start at a bookmark starts at the beginning.
-all-effects 216: Text with an inner shadow may be nearly invisible.
+all-effects 216: Text with an inner shadow may be very pale or lose its colour.
 all-effects 228: 3D model shows as a still picture.
 all-effects 229: 3D model shows as a still picture.
 all-effects 230: 3D model shows as a still picture.
@@ -143,3 +143,42 @@ smartart-charts 248: Cylinder, cone and pyramid bars are drawn as flat bars.
 smartart-charts 249: Cylinder, cone and pyramid bars are drawn as flat bars.
 smartart-charts 255: A Pareto chart shows one bar, without its categories and line.
 smartart-charts 257: An equation is drawn as small plain text.
+all-effects 221: The rolled ends of a scroll shape are drawn flat.
+all-effects 222: The action buttons have simpler icons, and Help and Information have none.
+all-effects 227: A soft edge is much blurrier.
+all-effects 238: The action buttons have simpler icons.
+smartart-charts 134: This SmartArt pyramid can show white words that are cut off at the tip.
+smartart-charts 135: This SmartArt pyramid can show white words that are cut off at the tip.
+smartart-charts 35: This SmartArt layout can show its text in another colour.
+smartart-charts 144: This SmartArt layout can show its text in another colour.
+smartart-charts 150: This SmartArt layout can show its text in another colour.
+smartart-charts 151: This SmartArt layout can show its text in another colour.
+smartart-charts 159: This SmartArt layout can show its text in another colour.
+smartart-charts 160: This SmartArt layout can show its text in another colour.
+smartart-charts 180: A doughnut chart with several series shows only the first one.
+smartart-charts 217: A doughnut chart with several series shows only the first one.
+smartart-charts 181: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 187: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 205: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 206: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 207: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 208: The title that PowerPoint gives this pie chart is missing.
+smartart-charts 184: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 185: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 213: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 214: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 215: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 216: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 219: The filled areas of a chart are see-through, so the colours mix.
+smartart-charts 194: A clustered bar chart lists its series in the opposite order.
+smartart-charts 197: A clustered bar chart lists its series in the opposite order.
+smartart-charts 232: A clustered bar chart lists its series in the opposite order.
+smartart-charts 239: A clustered bar chart lists its series in the opposite order.
+smartart-charts 246: A clustered bar chart lists its series in the opposite order.
+smartart-charts 225: The dates on a chart axis show as numbers.
+smartart-charts 226: The dates on a chart axis show as numbers.
+smartart-charts 227: The dates on a chart axis show as numbers.
+smartart-charts 228: The dates on a chart axis show as numbers.
+smartart-charts 250: A treemap chart shows extra headings and numbers, in paler colours.
+smartart-charts 251: A histogram can label its bins with other numbers.
+smartart-charts 253: A sunburst chart puts its segments in another order and drops some labels.
