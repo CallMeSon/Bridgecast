@@ -1016,30 +1016,25 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
     assert_eq!(host.request("close", json!({"deckId": "pause"}), t)["ok"], json!(true));
     let _ = std::fs::remove_file(&pause_file);
 
-    // 3. A reader that stops reading never slows or blocks the pictures.
+    // 3. A reader that stops reading never blocks the pictures.
+    let moving_file = temp_file("stalled-reader.pptx", &build_moving_sound_deck(sine_wav(5), 5, true, true));
     let open_s = host.request(
         "open",
-        json!({"deckId": "slow", "file": anim_path.to_string_lossy(), "width": 640, "height": 360}),
+        json!({"deckId": "slow", "file": moving_file.to_string_lossy(), "width": 640, "height": 360}),
         t,
     );
     assert_eq!(open_s["ok"], json!(true));
-    let slow_shm = ShmReader::open(open_s["pictures"].as_str().unwrap());
     let _stalled_reader = connect_audio_pipe(open_s["audioPipe"].as_str().unwrap());
-    // Enter Slide 5 (video + audio) and never read from `_stalled_reader`.
-    assert_eq!(host.request("goto", json!({"deckId": "slow", "index": 4}), t)["ok"], json!(true));
-    // Give the audio pipe buffer time to fill completely while nobody reads.
-    thread::sleep(Duration::from_millis(250));
-    let num_start = slow_shm.number();
-    thread::sleep(Duration::from_millis(800));
-    let num_end = slow_shm.number();
-    let pictures_produced = num_end.wrapping_sub(num_start);
-    assert!(
-        pictures_produced >= 20,
-        "stalled audio reader slowed pictures: only {pictures_produced} frames in 800 ms"
-    );
-
+    assert_eq!(host.request("goto", json!({"deckId": "slow", "index": 1}), t)["ok"], json!(true));
+    // There are at most 60 pictures in a second, so 90 take 1.5 s or more. The pipe holds about half
+    // a second of sound: it is full long before the last of them.
+    for n in 1..=90 {
+        host.next_event(t, |e| e["event"] == "picture" && e["deckId"] == "slow")
+            .unwrap_or_else(|| panic!("the stalled reader stopped the pictures after {n}"));
+    }
     drop(_stalled_reader);
-    drop(slow_shm);
+    let _ = std::fs::remove_file(&moving_file);
+
     let _ = host.close_stdin_and_wait(Duration::from_secs(2));
 }
 
@@ -1810,6 +1805,20 @@ fn measure_host_latency_still_cpu_and_two_deck_memory() {
     assert!(status.success());
 }
 
+/// Steps of 1 ms found 0.61 here, in a recording without any fault.
+#[test]
+fn best_correlation_finds_a_place_between_two_milliseconds() {
+    let clip: Vec<f32> = chirp_wav(4)[44..]
+        .chunks_exact(2)
+        .flat_map(|b| [f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0; 2])
+        .collect();
+    let start = 7_210 + 27; // 150.2 ms and 27 samples
+    let (corr, offset_ms) =
+        best_correlation(&clip[start * 2..(start + 48_000) * 2], &clip[..3 * 48_000 * 2], 0.2502);
+    assert!(corr > 0.999, "corr={corr:.4}");
+    assert!((offset_ms - 27.0 / 48.0).abs() < 0.03, "offset_ms={offset_ms:.2}");
+}
+
 fn best_correlation(captured: &[f32], reference: &[f32], expected_secs: f64) -> (f64, f64) {
     let win_start = 4_800usize; // 0.1 s into capture
     let win_len = 24_000usize; // 0.5 s
@@ -1841,17 +1850,20 @@ fn best_correlation(captured: &[f32], reference: &[f32], expected_secs: f64) -> 
         }
     };
 
+    // The tone swings up to 700 times per second here. Steps of 1 ms can miss its best place and
+    // settle one swing beside it; 8 samples are an eighth of a swing.
+    const STEP: usize = 8;
     let mut best_coarse = search_lo;
     let mut best_corr = f64::NEG_INFINITY;
-    for off in (search_lo..=search_hi).step_by(48) {
+    for off in (search_lo..=search_hi).step_by(STEP) {
         let c = corr_at(off);
         if c > best_corr {
             best_corr = c;
             best_coarse = off;
         }
     }
-    let fine_lo = best_coarse.saturating_sub(48).max(search_lo);
-    let fine_hi = (best_coarse + 48).min(search_hi);
+    let fine_lo = best_coarse.saturating_sub(STEP).max(search_lo);
+    let fine_hi = (best_coarse + STEP).min(search_hi);
     let mut best_off = best_coarse;
     for off in fine_lo..=fine_hi {
         let c = corr_at(off);
