@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::aptos;
 use crate::model3d::{GpuInfo, Model3dHost};
+use crate::notices;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnsupportedItem {
@@ -117,13 +118,21 @@ pub(crate) fn visit_slides(
 
 pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
     let mut scan = RawPptxScan::default();
-    visit_slides(bytes, |idx, _, part_name, root| {
+    visit_slides(bytes, |idx, pkg, part_name, root| {
         let slide_num = idx + 1;
         scan.slide_numbers.insert(part_name.to_string(), slide_num);
         let mut shape_ids = HashSet::new();
         collect_am3d_shape_ids(root, &mut shape_ids, 0);
         collect_embedded_anim_targets(root, &mut shape_ids, 0);
         collect_splits(root, idx, &mut scan.split_subtypes, 0);
+        for line in notices::of_slide(root, &chart_parts(pkg, part_name)) {
+            scan.xml_unsupported.push(UnsupportedItem {
+                slide: slide_num,
+                kind: "not_as_powerpoint".into(),
+                detail: line.clone(),
+                operator: Some(line),
+            });
+        }
 
         if has_tag_recursive(root, "model3d", 0) {
             let has_fallback = has_tag_recursive(root, "Fallback", 0);
@@ -160,6 +169,20 @@ pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
     scan
 }
 
+/// The parsed chart parts a slide points at. One that cannot be read is skipped; the importer
+/// reports it.
+fn chart_parts(pkg: &mut craft_opc::LazyPackage<'_>, slide: &str) -> Vec<deckcraft_pptx::XmlEl> {
+    let rels = pkg.rels(slide).unwrap_or_default();
+    rels.list
+        .iter()
+        .filter(|r| !r.external && (r.ty.ends_with("/chart") || r.ty.ends_with("/chartEx")))
+        .filter_map(|r| {
+            let bytes = pkg.read_limited(&r.target, 16 << 20).ok()??;
+            Some(deckcraft_pptx::parse_xml(&bytes).ok()?.root)
+        })
+        .collect()
+}
+
 fn collect_splits(el: &deckcraft_pptx::XmlEl, slide: usize, out: &mut Vec<(usize, u32, bool, u32)>, depth: usize) {
     if depth > 64 {
         return;
@@ -184,7 +207,7 @@ fn collect_splits(el: &deckcraft_pptx::XmlEl, slide: usize, out: &mut Vec<(usize
 }
 
 /// The first element of that name in `el`, itself included.
-fn first<'a>(el: &'a deckcraft_pptx::XmlEl, local_name: &str, depth: usize) -> Option<&'a deckcraft_pptx::XmlEl> {
+pub(crate) fn first<'a>(el: &'a deckcraft_pptx::XmlEl, local_name: &str, depth: usize) -> Option<&'a deckcraft_pptx::XmlEl> {
     if el.local() == local_name {
         return Some(el);
     }
@@ -272,17 +295,6 @@ pub fn find_unsupported(
     let mut model3d_slides = BTreeSet::new();
     for (idx, slide) in pres.slides.iter().enumerate() {
         let slide_num = idx + 1;
-        for a in &slide.animations {
-            if let Some(effect) = crate::cover::not_drawn(a) {
-                let shape = slide.shape(a.shape).map_or("", |s| s.name.as_str());
-                out.push(UnsupportedItem {
-                    slide: slide_num,
-                    kind: "entrance_as_fade".into(),
-                    detail: format!("{effect} on '{shape}' is played as a simple fade"),
-                    operator: Some(format!("The entrance {effect} plays as a simple fade.")),
-                });
-            }
-        }
         deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
             match &shape.kind {
                 ShapeKind::Model3d { poster, .. } => {
@@ -613,7 +625,7 @@ fn collect_sptgt_ids(el: &deckcraft_pptx::XmlEl, out: &mut HashSet<u32>, depth: 
     }
 }
 
-fn has_tag_recursive(el: &deckcraft_pptx::XmlEl, local_name: &str, depth: usize) -> bool {
+pub(crate) fn has_tag_recursive(el: &deckcraft_pptx::XmlEl, local_name: &str, depth: usize) -> bool {
     if depth > 64 {
         return false;
     }

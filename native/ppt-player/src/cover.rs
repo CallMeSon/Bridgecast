@@ -115,30 +115,6 @@ impl Cover {
     }
 }
 
-/// The name of an entrance that is still played as a simple stand-in, mostly a fade: the report
-/// before the show lists it.
-pub(crate) fn not_drawn(a: &Animation) -> Option<&'static str> {
-    if a.class != AnimClass::Entrance {
-        return None;
-    }
-    let by_paragraph = a.paragraph.is_some() || a.text_build != TextBuild::AsOne;
-    Some(match a.preset_id? {
-        3 => "Blinds",
-        5 => "Checkerboard",
-        9 => "Dissolve",
-        14 => "Random Bars",
-        18 => "Strips",
-        20 => "Wedge",
-        21 => "Wheel",
-        4 if by_paragraph => "Box by paragraph",
-        6 if by_paragraph => "Circle by paragraph",
-        8 if by_paragraph => "Diamond by paragraph",
-        13 if by_paragraph => "Plus by paragraph",
-        16 if by_paragraph => "Split by paragraph",
-        _ => return None,
-    })
-}
-
 /// The covers of each shape: its entrance's and its exit's.
 /// shortcut: a shape with two different entrances (or exits) takes the first one's figure for both.
 #[derive(Default)]

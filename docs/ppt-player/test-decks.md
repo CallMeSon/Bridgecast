@@ -43,8 +43,8 @@ Run behind this list: https://github.com/CallMeSon/Bridgecast/actions/runs/53277
 - Both systems open and draw all 498 slides. No crash, panic, hang or empty picture.
 - 226 animation steps and 156 transitions played, 240 of 241 slides in the show (233 is hidden).
 - SmartArt is drawn. Charts, many animation effects and some transitions are simpler or wrong.
-- The player itself reports only seven simpler entrance effects, the still 3D models and the stand-in
-  fonts. The rest is silent.
+- The player reports the simpler, wrong and missing items (see "What the player reports itself"). The
+  run behind this list is older and shows only some of those notices.
 
 ## Time, memory and speed
 
@@ -183,9 +183,20 @@ Sans and Carlito (same line breaks). One frame count differs, on the video slide
 
 ### What the player reports itself
 
-Only these are in its notices: 2.3, 2.5, 3.3, 4.2, 4.6, 5.2, 5.3 as "plays as a simple fade" (4.6
-Strips does draw a wipe), slides 228-232 as "3D model shows as a still picture", and the stand-in
-fonts. Everything else in this list, the exit fades and all chart faults included, is silent.
+Its notices name everything above that is simpler, wrong or missing, read from the file, plus the
+stand-in fonts. The one table is `native/ppt-player/src/notices.rs` (3D stills stay in `model3d/`);
+a repaired effect, transition or chart loses its line there. `native/ppt-player/tests/notices.txt`
+is what both decks say, slide by slide.
+
+- A slide says one line for all effects that show the same thing.
+- 4.6 Strips has no notice: it draws a wipe.
+- 10.4 Shimmer is an emphasis in the file, so the shape is rightly there before its click. The notice
+  says that a short change of size plays instead.
+- 228-232 say "3D model shows as a still picture", which covers the missing 3D animation.
+- No notice for "To confirm in PowerPoint" or "by ear" (134, 135, 204, 214, 222), nor for the two
+  charts that are right but clip small labels (250, 253), nor for what was not tested.
+- The words, the chart type and the transition are read from the file, not from the drawing: a fault
+  that is not in the table stays silent.
 
 ## Before the player can be the only way on Linux
 
@@ -199,8 +210,7 @@ fonts. Everything else in this list, the exit fades and all chart faults include
 - **Sound.** Every sound slide gives a signal on both systems (one WAV). Loudness, trim, fade, loop
   and start time are not checked, the test video has no sound track, and the way from
   `ppt-player-host` to Bridgecast's mixer was not run.
-- **Faults.** The wrong and missing items above, and a warning before the show for the ones that stay:
-  today most are silent.
+- **Faults.** The wrong and missing items above. The player names them, but does not repair them.
 
 ## PowerPoint's own pictures, for later
 
