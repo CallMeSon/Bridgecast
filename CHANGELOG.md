@@ -2,6 +2,15 @@
 
 Versions restart at 0.x because the app is in development.
 
+## [0.6.2] - 2027-01-02
+
+This is a security update. Everybody should install it before they import or show the next PowerPoint file.
+
+### Security
+
+- Macros in a PowerPoint file do not run any more when Bridgecast imports or shows it. Everything else in a deck plays as before.
+- A deck that needs its macros during the show has to be shown in PowerPoint itself.
+
 ## [0.6.1] - 2026-12-18
 
 ### Fixed
