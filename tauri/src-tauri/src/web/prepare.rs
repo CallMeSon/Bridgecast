@@ -19,12 +19,6 @@ const PREPARE_MAX_BOUND: f64 = 20_000.0;
 /// Part of a saved window that must sit on a display for the saved spot to count as reachable.
 const MIN_VISIBLE_W: i64 = 160;
 const MIN_VISIBLE_H: i64 = 80;
-/// Origins the Prepare window is allowed to load (packaged WebView2, other platforms, Vite dev).
-const APP_ORIGINS: [&str; 3] = [
-    "http://tauri.localhost",
-    "tauri://localhost",
-    "http://localhost:1420",
-];
 
 /// The deck a Prepare window was opened for, or `None` when `label` is not a Prepare window.
 pub fn deck_of_label(label: &str) -> Option<&str> {
@@ -129,12 +123,6 @@ pub fn clamp_saved_bounds(saved: &Value, work_areas: &[WorkArea]) -> Option<Rect
     })
 }
 
-fn is_app_origin(url: &str) -> bool {
-    APP_ORIGINS
-        .iter()
-        .any(|origin| url == *origin || url.starts_with(&format!("{origin}/")))
-}
-
 fn work_areas(app: &AppHandle) -> Vec<WorkArea> {
     app.available_monitors()
         .unwrap_or_default()
@@ -237,8 +225,7 @@ pub fn open(
         .skip_taskbar(quiet)
         // Shown once it is in its place.
         .visible(false)
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .on_navigation(|url| url.as_str() == "about:blank" || is_app_origin(url.as_str()));
+        .on_new_window(|_, _| NewWindowResponse::Deny);
 
     let page = format!("index.html#/prepare?deck={deck_id}");
     let win = crate::window_setup::open_page(builder, &page).map_err(|e| e.to_string())?;
@@ -426,18 +413,11 @@ mod tests {
     }
 
     #[test]
-    fn label_and_origin_guards() {
+    fn label_guards() {
         assert_eq!(label_for("abc-123").as_deref(), Some("prepare-abc-123"));
         assert_eq!(deck_of_label("prepare-abc-123"), Some("abc-123"));
         assert_eq!(deck_of_label("main"), None);
         assert_eq!(label_for(""), None);
         assert_eq!(label_for("../evil"), None);
-        assert!(is_app_origin(
-            "http://tauri.localhost/index.html#/prepare?deck=a"
-        ));
-        assert!(is_app_origin("tauri://localhost/index.html"));
-        assert!(is_app_origin("http://localhost:1420/index.html"));
-        assert!(!is_app_origin("https://example.com/"));
-        assert!(!is_app_origin("http://tauri.localhost.evil.com/index.html"));
     }
 }
