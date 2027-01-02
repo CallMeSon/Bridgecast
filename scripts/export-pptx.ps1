@@ -47,13 +47,30 @@ try {
   } catch {
     Fail 'OPEN' $_.Exception.Message
   }
+  # PowerPoint has one AutomationSecurity for everybody (it can be the operator's own): ppt-bridge
+  # (OpenSecured) takes the same turn, and the previous value comes back after the open.
+  $turn = New-Object Threading.Mutex($false, 'Local\bridgecast-powerpoint-open')
+  $security = $null
+  try { [void]$turn.WaitOne() } catch {} # abandoned: ours too, its last owner is gone
   try {
-    # Open(FileName, ReadOnly, Untitled, WithWindow): msoTrue = -1, msoFalse = 0
-    $pres = $app.Presentations.Open($tmpCopy, -1, 0, 0)
-  } catch {
-    $msg = $_.Exception.Message
-    if ($msg -match 'password|kata sandi') { Fail 'PASSWORD' $msg }
-    Fail 'OPEN' $msg
+    try {
+      $security = [int]$app.AutomationSecurity
+      $app.AutomationSecurity = 3 # msoAutomationSecurityForceDisable
+      if ([int]$app.AutomationSecurity -ne 3) { throw 'the value did not change' }
+    } catch {
+      Fail 'FAILED' ('PowerPoint did not accept a security setting, so the file was not opened: ' + $_.Exception.Message)
+    }
+    try {
+      # Open(FileName, ReadOnly, Untitled, WithWindow): msoTrue = -1, msoFalse = 0
+      $pres = $app.Presentations.Open($tmpCopy, -1, 0, 0)
+    } catch {
+      $msg = $_.Exception.Message
+      if ($msg -match 'password|kata sandi') { Fail 'PASSWORD' $msg }
+      Fail 'OPEN' $msg
+    }
+  } finally {
+    if ($null -ne $security) { try { $app.AutomationSecurity = $security } catch {} }
+    try { $turn.ReleaseMutex() } catch {}
   }
   # Only ours if it is a new presentation (not already open, and the count increased).
   if (-not $before.ContainsKey([string]$pres.FullName) -and [int]$app.Presentations.Count -gt $countBefore) {

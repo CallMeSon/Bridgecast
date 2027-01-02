@@ -21,6 +21,8 @@ namespace PptBridge
     class Bridge
     {
         const int PpAlertsNone = 1, PpAlertsAll = 2;
+        // MsoAutomationSecurity for the files we open: off for a show, the Trust Center's setting for an edit.
+        internal const int SecurityByUI = 2, SecurityForceDisable = 3;
         // PpSlideShowType: ppShowTypeSpeaker = 1 (full screen!), ppShowTypeWindow = 2, ppShowTypeKiosk = 3.
         const int PpShowTypeWindow = 2, PpAdvanceUseSlideTimings = 2, PpPointerAlwaysHidden = 3, PpShowDone = 5;
         /// <summary>
@@ -405,6 +407,47 @@ namespace PptBridge
             finally { if (got) { try { app.DisplayAlerts = prev; } catch { } } }
         }
 
+        /// <summary>PowerPoint has one AutomationSecurity for everybody: export-pptx.ps1 takes the same turn.</summary>
+        static readonly Mutex OpenTurn = new Mutex(false, "Local\\bridgecast-powerpoint-open");
+
+        /// <summary>
+        /// Opens a file with this AutomationSecurity and puts the previous value back: the PowerPoint can be the
+        /// operator's own. A PowerPoint that does not take the value opens nothing.
+        /// </summary>
+        internal static object OpenSecured(object powerPoint, int security, Func<object> open)
+        {
+            dynamic ppt = powerPoint;
+            int? prev = null;
+            try { OpenTurn.WaitOne(); } catch (AbandonedMutexException) { } // ours too: its last owner is gone
+            try
+            {
+                bool set;
+                try
+                {
+                    prev = (int)ppt.AutomationSecurity;
+                    ppt.AutomationSecurity = security;
+                    set = (int)ppt.AutomationSecurity == security;
+                }
+                catch (Exception e)
+                {
+                    if (IsDead(e)) throw;
+                    Io.Log("automation security: " + Clean(e));
+                    set = false;
+                }
+                if (!set) throw new BridgeException("open", "PowerPoint did not accept a security setting, so the file was not opened. Close PowerPoint, then try again.");
+                return open();
+            }
+            finally
+            {
+                if (prev.HasValue)
+                {
+                    try { ppt.AutomationSecurity = prev.Value; }
+                    catch (Exception e) { Io.Log("automation security: " + Clean(e)); }
+                }
+                OpenTurn.ReleaseMutex();
+            }
+        }
+
         static void Unblock(string file)
         {
             Native.DeleteFileW(file + ":Zone.Identifier"); // Mark-of-the-Web; silent when absent
@@ -431,7 +474,8 @@ namespace PptBridge
             try
             {
                 // Open(FileName, ReadOnly: msoTrue, Untitled: msoFalse, WithWindow: msoFalse)
-                pres = Alerts<object>(() => (object)app.Presentations.Open(file, -1, 0, 0));
+                pres = Alerts<object>(() => OpenSecured((object)app, SecurityForceDisable,
+                    () => (object)app.Presentations.Open(file, -1, 0, 0)));
             }
             catch (COMException e)
             {
@@ -777,7 +821,7 @@ namespace PptBridge
             EnsureApp();
             Unblock(file);
             // A normal editable window; the slide show uses source.<ext> read-only, so they do not clash.
-            dynamic p = app.Presentations.Open(file, 0, 0, -1);
+            dynamic p = OpenSecured((object)app, SecurityByUI, () => (object)app.Presentations.Open(file, 0, 0, -1));
             edits.Add(p); // the operator's file: we never close it
             try { p.Windows.Item(1).Activate(); } catch { }
             return null;
