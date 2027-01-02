@@ -5,6 +5,8 @@
 name: Spike Perf Check
 
 on:
+  push:
+    branches: [spike/perf-check]
   workflow_dispatch:
 
 permissions:
