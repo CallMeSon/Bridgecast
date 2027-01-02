@@ -2,7 +2,9 @@ import { invoke as rawInvoke, transformCallback } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { inOrder } from '../../src/shared/in-order'
 import type { Api, BroadcastMap, DeckEditErrorEvent } from '../../src/shared/ipc'
+import type { ProgramState } from '../../src/shared/program'
 import type { Settings } from '../../src/shared/settings'
+import { ProgramDeltaReceiver, type ProgramWire } from './program-delta'
 import {
   DEFAULT_AUDIO,
   DEFAULT_WEB_ACCOUNT_ID
@@ -228,6 +230,51 @@ export function installTauriApi(): void {
       (await origEnumerate()).filter((d) => !(d.kind === 'audiooutput' && d.deviceId === ''))
   }
 
+  // Per-window delta receiver for `program:state`; resyncs via `program_get` on late join or gap.
+  const programReceiver = new ProgramDeltaReceiver()
+  const programListeners = new Set<(state: ProgramState) => void>()
+  let programListening = false
+  let resyncInFlight: Promise<void> | null = null
+
+  const fetchSession = async (): Promise<{ eventId: string | null; state: ProgramState }> => {
+    const raw = await invoke<{ eventId: string | null; state: ProgramState; version?: number }>(
+      'program_get'
+    )
+    programReceiver.applySession(raw.state, raw.version)
+    return { eventId: raw.eventId, state: raw.state }
+  }
+
+  const triggerProgramResync = (): void => {
+    if (resyncInFlight) return
+    resyncInFlight = fetchSession()
+      .then((session) => {
+        const cur = programReceiver.current().state ?? session.state
+        for (const listener of programListeners) listener(cur)
+      })
+      .catch(noop)
+      .finally(() => {
+        resyncInFlight = null
+      })
+  }
+
+  const onProgramState = (cb: (state: ProgramState) => void): (() => void) => {
+    programListeners.add(cb)
+    if (!programListening) {
+      programListening = true
+      void listen<ProgramWire>('program:state', (e) => {
+        const res = programReceiver.applyWire(e.payload)
+        if (res.kind === 'ok') {
+          for (const listener of programListeners) listener(res.state)
+        } else if (res.kind === 'resync') {
+          triggerProgramResync()
+        }
+      })
+    }
+    return () => {
+      programListeners.delete(cb)
+    }
+  }
+
   const api: Api = {
     // Core event / library / program state backed by the Rust core
     listEvents: () => invoke('events_list'),
@@ -238,8 +285,8 @@ export function installTauriApi(): void {
     deleteEvent: (eventId) => invoke('events_delete', { eventId }),
     listDecks: (eventId) => invoke('decks_list', { eventId }),
     dispatch: (action) => invoke('program_dispatch', { action }),
-    getSession: () => invoke('program_get'),
-    onProgramState: (cb) => subscribe('program:state', cb),
+    getSession: fetchSession,
+    onProgramState,
 
     // Output & settings
     getSettings: () => invoke<Settings>('settings_get').catch(() => defaultSettings()),

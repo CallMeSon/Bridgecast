@@ -1,0 +1,83 @@
+# Temporary spike workflow for `spike/perf-check`.
+# Runs Part 1 (the standalone `tauri/bench` harness, 3 full runs of `cargo test --release` and
+# `cargo run --release`) and Part 2 (real-code unit tests, TS delta tests, and 3 full runs of
+# `perf_check` on the exact same GitHub Windows runner).
+name: Spike Perf Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  perf-check:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-perf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Runner machine info
+        shell: pwsh
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1)
+          $os = (Get-CimInstance Win32_OperatingSystem)
+          Write-Host "CPU: $($cpu.Name) | Cores: $($cpu.NumberOfCores) | Logical: $($cpu.NumberOfLogicalProcessors)"
+          Write-Host "RAM GB: $([math]::Round($os.TotalVisibleMemorySize / 1MB, 2))"
+          Write-Host "OS: $($os.Caption) $($os.Version)"
+          rustc --version
+          cargo --version
+
+      - name: Part 1 — Harness tests (3 runs, release)
+        working-directory: tauri/bench
+        shell: bash
+        run: |
+          mkdir -p ../../perf-artifacts
+          for r in 1 2 3; do
+            echo "=== Harness cargo test --release run $r ==="
+            cargo test --release 2>&1 | tee "../../perf-artifacts/harness-test-run${r}.log"
+          done
+
+      - name: Part 1 — Harness benchmark (3 full runs, release)
+        working-directory: tauri/bench
+        shell: bash
+        run: |
+          for r in 1 2 3; do
+            echo "=== Harness cargo run --release run $r ==="
+            cargo run --release 2>&1 | tee "../../perf-artifacts/harness-bench-run${r}.log"
+            cp results.json "../../perf-artifacts/harness-results-run${r}.json"
+          done
+
+      - name: Part 2 — Build tauri frontend and run TS delta receiver tests
+        working-directory: tauri
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+          node ../node_modules/vitest/vitest.mjs run --root . src/program-delta.test.ts 2>&1 | tee ../perf-artifacts/ts-delta-tests.log
+
+      - name: Part 2 — Real Rust core unit tests (--features e2e --lib)
+        working-directory: tauri/src-tauri
+        shell: bash
+        run: |
+          cargo test --features e2e --lib 2>&1 | tee ../../perf-artifacts/rust-unit-tests.log
+
+      - name: Part 2 — Real-code release benchmark (3 full runs)
+        working-directory: tauri/src-tauri
+        shell: bash
+        run: |
+          cargo build --release --example perf_check
+          for r in 1 2 3; do
+            echo "=== Real-code perf_check run $r ==="
+            cargo run --release --example perf_check -- --warmup 1 --iterations 5 --out "../../perf-artifacts/real-results-run${r}.json" 2>&1 | tee "../../perf-artifacts/real-bench-run${r}.log"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-check-artifacts
+          retention-days: 7
+          path: perf-artifacts/

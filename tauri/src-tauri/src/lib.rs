@@ -46,6 +46,35 @@ use crate::net::NetSettings;
 use crate::net::controller::WinEvent;
 use crate::slideshow::frames::FrameHub;
 use crate::state::AppState;
+
+/// Internal re-exports for `examples/perf_check.rs` (spike benchmark of real core modules).
+#[doc(hidden)]
+pub mod perf_exports {
+    pub use crate::library::{
+        JOURNAL_FILE, Library, default_thumb_threads, stage_rendered_deck, write_thumbnail,
+        write_thumbnails_bounded,
+    };
+    pub use crate::net::clock::{Frame, FrameClock};
+    pub use crate::state::{DeltaApply, apply_program_wire, diff_program_state};
+    use serde_json::Value;
+    use std::path::PathBuf;
+
+    pub struct BenchAppState(crate::state::AppState);
+
+    impl BenchAppState {
+        pub fn new(data_root: PathBuf, web_url: String) -> Result<Self, String> {
+            Ok(Self(crate::state::AppState::new(data_root, web_url)?))
+        }
+
+        pub fn program(&self) -> &Value {
+            &self.0.program
+        }
+
+        pub fn dispatch(&mut self, action: Value) -> Result<(Value, bool, Option<String>), String> {
+            self.0.dispatch(action)
+        }
+    }
+}
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -317,7 +346,8 @@ pub fn emit_state_and_outputs(
     if !changed {
         return;
     }
-    let _ = app.emit("program:state", prog);
+    let wire = st.build_program_broadcast();
+    let _ = app.emit("program:state", &wire);
     // The Canvas may differ (event override, machine default), and what is on air decides the
     // part of the picture the network sends.
     if let Some(net) = &st.net {

@@ -61,6 +61,8 @@ pub struct AppState {
     pub active_event: Option<String>,
     positions: HashMap<String, Position>,
     pub program: Value,
+    pub program_version: u64,
+    last_emitted_program: Option<(u64, Value)>,
     pub output_owner: Option<String>,
     pub staging: PageStaging,
     pub hdmi: HdmiManager,
@@ -128,6 +130,8 @@ impl AppState {
             active_event,
             positions: HashMap::new(),
             program: init_prog,
+            program_version: 0,
+            last_emitted_program: None,
             output_owner: None,
             staging: PageStaging::new(),
             hdmi: HdmiManager::new(hdmi_settings, false),
@@ -323,6 +327,7 @@ impl AppState {
             return (self.program.clone(), false, None);
         }
         self.program = next;
+        self.program_version = self.program_version.saturating_add(1);
         let new_owner = self
             .program
             .get("airEvent")
@@ -742,6 +747,8 @@ impl AppState {
                 program["webHold"] = json!(true);
             }
             self.program = program;
+            self.program_version = self.program_version.saturating_add(1);
+            self.last_emitted_program = None;
             self.output_owner = self
                 .program
                 .get("airEvent")
@@ -760,8 +767,169 @@ impl AppState {
     pub fn session_payload(&self) -> Value {
         json!({
             "eventId": self.active_event,
-            "state": self.program
+            "state": self.program,
+            "version": self.program_version
         })
+    }
+
+    /// Builds the `program:state` wire payload: full snapshot on first broadcast, then a
+    /// versioned delta patch against the last broadcast state.
+    pub fn build_program_broadcast(&mut self) -> Value {
+        let v = self.program_version;
+        let wire = match &self.last_emitted_program {
+            Some((base, prev)) => diff_program_state(prev, &self.program, *base, v),
+            None => json!({ "kind": "full", "v": v, "state": self.program }),
+        };
+        self.last_emitted_program = Some((v, self.program.clone()));
+        wire
+    }
+}
+
+/// Computes a compact versioned patch from `prev` to `next` (top-level keys plus nested `shown`
+/// keys when both states have an object `shown`).
+pub fn diff_program_state(prev: &Value, next: &Value, base: u64, version: u64) -> Value {
+    let (Some(po), Some(no)) = (prev.as_object(), next.as_object()) else {
+        return json!({ "kind": "full", "v": version, "state": next });
+    };
+    let mut set = serde_json::Map::new();
+    let mut unset: Vec<Value> = Vec::new();
+    let mut shown_set = serde_json::Map::new();
+    let mut shown_unset: Vec<Value> = Vec::new();
+
+    for (k, nv) in no {
+        match po.get(k) {
+            Some(pv) if pv == nv => {}
+            Some(Value::Object(ps)) if k == "shown" && nv.is_object() => {
+                if let Some(ns) = nv.as_object() {
+                    for (sk, snv) in ns {
+                        if ps.get(sk) != Some(snv) {
+                            shown_set.insert(sk.clone(), snv.clone());
+                        }
+                    }
+                    for sk in ps.keys() {
+                        if !ns.contains_key(sk) {
+                            shown_unset.push(Value::String(sk.clone()));
+                        }
+                    }
+                }
+            }
+            _ => {
+                set.insert(k.clone(), nv.clone());
+            }
+        }
+    }
+    for k in po.keys() {
+        if !no.contains_key(k) {
+            unset.push(Value::String(k.clone()));
+        }
+    }
+
+    let mut out = serde_json::Map::new();
+    out.insert("kind".into(), Value::String("delta".into()));
+    out.insert("base".into(), json!(base));
+    out.insert("v".into(), json!(version));
+    if !set.is_empty() {
+        out.insert("set".into(), Value::Object(set));
+    }
+    if !unset.is_empty() {
+        out.insert("unset".into(), Value::Array(unset));
+    }
+    if !shown_set.is_empty() {
+        out.insert("shownSet".into(), Value::Object(shown_set));
+    }
+    if !shown_unset.is_empty() {
+        out.insert("shownUnset".into(), Value::Array(shown_unset));
+    }
+    Value::Object(out)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum DeltaApply {
+    Applied,
+    Stale,
+    NeedsResync,
+}
+
+/// Applies a wire message (matching `tauri/src/program-delta.ts`) to a client's `(version, state)`.
+pub fn apply_program_wire(
+    local_version: &mut Option<u64>,
+    local_state: &mut Option<Value>,
+    wire: &Value,
+) -> DeltaApply {
+    match wire.get("kind").and_then(Value::as_str) {
+        Some("full") => {
+            let Some(v) = wire.get("v").and_then(Value::as_u64) else {
+                return DeltaApply::NeedsResync;
+            };
+            if local_version.is_some_and(|cur| v < cur) {
+                return DeltaApply::Stale;
+            }
+            let Some(state) = wire.get("state") else {
+                return DeltaApply::NeedsResync;
+            };
+            *local_version = Some(v);
+            *local_state = Some(state.clone());
+            DeltaApply::Applied
+        }
+        Some("delta") => {
+            let (Some(base), Some(v)) = (
+                wire.get("base").and_then(Value::as_u64),
+                wire.get("v").and_then(Value::as_u64),
+            ) else {
+                return DeltaApply::NeedsResync;
+            };
+            let Some(cur_v) = *local_version else {
+                return DeltaApply::NeedsResync;
+            };
+            if v <= cur_v {
+                return DeltaApply::Stale;
+            }
+            if base != cur_v {
+                return DeltaApply::NeedsResync;
+            }
+            let Some(state) = local_state.as_mut() else {
+                return DeltaApply::NeedsResync;
+            };
+            apply_patch_fields(state, wire);
+            *local_version = Some(v);
+            DeltaApply::Applied
+        }
+        _ => {
+            *local_state = Some(wire.clone());
+            DeltaApply::Applied
+        }
+    }
+}
+
+/// Applies delta patch fields onto `state` without checking version (used internally after checks,
+/// and in tests to demonstrate what happens when version checks are omitted).
+pub fn apply_patch_fields(state: &mut Value, wire: &Value) {
+    let Some(obj) = state.as_object_mut() else {
+        return;
+    };
+    if let Some(set) = wire.get("set").and_then(Value::as_object) {
+        for (k, v) in set {
+            obj.insert(k.clone(), v.clone());
+        }
+    }
+    if let Some(unset) = wire.get("unset").and_then(Value::as_array) {
+        for k in unset.iter().filter_map(Value::as_str) {
+            obj.remove(k);
+        }
+    }
+    if let Some(shown_set) = wire.get("shownSet").and_then(Value::as_object)
+        && let Some(shown) = obj.get_mut("shown").and_then(Value::as_object_mut)
+    {
+        for (k, v) in shown_set {
+            shown.insert(k.clone(), v.clone());
+        }
+    }
+    if let Some(shown_unset) = wire.get("shownUnset").and_then(Value::as_array)
+        && let Some(shown) = obj.get_mut("shown").and_then(Value::as_object_mut)
+    {
+        for k in shown_unset.iter().filter_map(Value::as_str) {
+            shown.remove(k);
+        }
     }
 }
 
@@ -851,5 +1019,143 @@ mod tests {
         assert_eq!(after.program["frozen"], json!(true));
         assert_eq!(after.program["shown"]["file"], json!("001.png"));
         assert_eq!(after.program["index"], json!(1));
+    }
+
+    #[test]
+    fn real_program_state_does_not_grow_with_deck_count_and_deltas_reconstruct_exact_state() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut lib = Library::new(dir.path().to_path_buf()).expect("lib");
+        let ev = lib.create_event("Show", 1_700_000_000_000, None).expect("ev");
+        let ev_id = ev["id"].as_str().unwrap().to_string();
+        let mut deck_ids = Vec::new();
+        for i in 0..50 {
+            let d = lib
+                .add_rendered_deck(
+                    &ev_id,
+                    &format!("Deck {i:02}"),
+                    "image",
+                    1920,
+                    1080,
+                    vec![vec![1], vec![2], vec![3]],
+                    None,
+                    &[],
+                    None,
+                )
+                .expect("deck");
+            deck_ids.push(d["id"].as_str().unwrap().to_string());
+        }
+        lib.compact_events().expect("compact");
+        drop(lib);
+
+        let mut st = start(&dir);
+        // Real ProgramState carries no decks array: size is bounded (~500 B) even with 50 decks.
+        assert!(st.program.get("decks").is_none());
+        let first_wire = st.build_program_broadcast();
+        assert_eq!(first_wire["kind"], json!("full"));
+        let mut client_v: Option<u64> = None;
+        let mut client_state: Option<Value> = None;
+        assert_eq!(
+            apply_program_wire(&mut client_v, &mut client_state, &first_wire),
+            DeltaApply::Applied
+        );
+        assert_eq!(client_state.as_ref(), Some(&st.program));
+
+        let actions = [
+            json!({ "type": "take", "deckId": deck_ids[0], "file": "001.png" }),
+            json!({ "type": "next" }),
+            json!({ "type": "next" }),
+            json!({ "type": "toggleFreeze" }),
+            json!({ "type": "prev" }),
+            json!({ "type": "toggleFreeze" }),
+            json!({ "type": "toggleBlack" }),
+            json!({ "type": "toggleBlack" }),
+            json!({ "type": "zoomIn" }),
+            json!({ "type": "zoomReset" }),
+            json!({ "type": "offAir" }),
+        ];
+        for action in actions {
+            let (_, changed, _) = st.dispatch(action).expect("dispatch");
+            assert!(changed);
+            let wire = st.build_program_broadcast();
+            assert_eq!(wire["kind"], json!("delta"));
+            assert_eq!(
+                apply_program_wire(&mut client_v, &mut client_state, &wire),
+                DeltaApply::Applied
+            );
+            assert_eq!(client_state.as_ref(), Some(&st.program));
+        }
+        assert!(
+            serde_json::to_string(&st.program).unwrap().len() < 1024,
+            "real ProgramState stays small regardless of deck count"
+        );
+    }
+
+    #[test]
+    fn delta_failure_modes_late_join_missed_and_out_of_order_corrupt_without_guard_and_resync_with_guard() {
+        let slides = json!([{ "file": "001.png" }, { "file": "002.png" }, { "file": "003.png" }]);
+        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 1920, "height": 1080,
+            "slides": slides }));
+        let mut st = start(&dir);
+        let full0 = st.build_program_broadcast(); // v0 full
+
+        st.dispatch(json!({ "type": "take", "deckId": DECK, "file": "001.png" })).unwrap();
+        let d1 = st.build_program_broadcast(); // v0 -> v1 (slide 1 live)
+        st.dispatch(json!({ "type": "next" })).unwrap();
+        let d2 = st.build_program_broadcast(); // v1 -> v2 (slide 2 live)
+        st.dispatch(json!({ "type": "toggleBlack" })).unwrap();
+        let d3 = st.build_program_broadcast(); // v2 -> v3 (black = true)
+        st.dispatch(json!({ "type": "next" })).unwrap();
+        let d4 = st.build_program_broadcast(); // v3 -> v4 (slide 3 while black = true)
+
+        // 1. Late-joining window receives delta d4 before getting session:
+        //    - Unguarded apply onto initial state leaves wrong/null shown & misses black=true!
+        let mut naive_late = initial_program_state(false);
+        apply_patch_fields(&mut naive_late, &d4);
+        assert_ne!(naive_late, st.program, "naive late joiner has corrupted state");
+        assert_eq!(naive_late["black"], json!(false), "naive late joiner missed black=true");
+        //    - Guarded receiver refuses and requests resync, then converges via session_payload().
+        let mut late_v = None;
+        let mut late_s = None;
+        assert_eq!(apply_program_wire(&mut late_v, &mut late_s, &d4), DeltaApply::NeedsResync);
+        assert!(late_s.is_none());
+        let sess = st.session_payload();
+        let resync = json!({ "kind": "full", "v": sess["version"], "state": sess["state"] });
+        assert_eq!(apply_program_wire(&mut late_v, &mut late_s, &resync), DeltaApply::Applied);
+        assert_eq!(late_s.as_ref(), Some(&st.program));
+
+        // 2. Window misses one message (has v2, misses d3 which turned black=true, gets d4):
+        //    - Unguarded apply shows slide 3 LIVE while output should be BLACK!
+        let mut naive_missed = full0["state"].clone();
+        apply_patch_fields(&mut naive_missed, &d1);
+        apply_patch_fields(&mut naive_missed, &d2);
+        apply_patch_fields(&mut naive_missed, &d4); // d3 dropped!
+        assert_eq!(naive_missed["shown"]["file"], json!("003.png"));
+        assert_eq!(naive_missed["black"], json!(false), "naive missed-msg shows live slide instead of BLACK");
+        //    - Guarded receiver detects base(3) != local(2), refuses corrupt apply, requests resync.
+        let mut miss_v = None;
+        let mut miss_s = None;
+        assert_eq!(apply_program_wire(&mut miss_v, &mut miss_s, &full0), DeltaApply::Applied);
+        assert_eq!(apply_program_wire(&mut miss_v, &mut miss_s, &d1), DeltaApply::Applied);
+        assert_eq!(apply_program_wire(&mut miss_v, &mut miss_s, &d2), DeltaApply::Applied);
+        assert_eq!(apply_program_wire(&mut miss_v, &mut miss_s, &d4), DeltaApply::NeedsResync);
+        assert_eq!(miss_s.as_ref().unwrap()["shown"]["file"], json!("002.png"));
+
+        // 3. Out-of-order messages (has v1, receives d4 then d2):
+        //    - Unguarded apply reverts Program backwards from slide 3 to slide 2!
+        let mut naive_ooo = full0["state"].clone();
+        apply_patch_fields(&mut naive_ooo, &d1);
+        apply_patch_fields(&mut naive_ooo, &d4);
+        apply_patch_fields(&mut naive_ooo, &d2);
+        assert_eq!(naive_ooo["shown"]["file"], json!("002.png"), "naive out-of-order regressed to older slide");
+        //    - Guarded receiver detects gap on d4 (requests resync) and drops stale d2 after resync.
+        let mut ooo_v = None;
+        let mut ooo_s = None;
+        assert_eq!(apply_program_wire(&mut ooo_v, &mut ooo_s, &full0), DeltaApply::Applied);
+        assert_eq!(apply_program_wire(&mut ooo_v, &mut ooo_s, &d1), DeltaApply::Applied);
+        assert_eq!(apply_program_wire(&mut ooo_v, &mut ooo_s, &d4), DeltaApply::NeedsResync);
+        // After resync to v4, late arrival of d2 is ignored as Stale (never regresses!).
+        assert_eq!(apply_program_wire(&mut ooo_v, &mut ooo_s, &resync), DeltaApply::Applied);
+        assert_eq!(apply_program_wire(&mut ooo_v, &mut ooo_s, &d2), DeltaApply::Stale);
+        assert_eq!(ooo_s.as_ref(), Some(&st.program));
     }
 }

@@ -1,13 +1,14 @@
 //! Disk-backed events and deck library (`events.json`, `decks/<uuid>/deck.json`, `kv/<eventId>/`),
 //! schema-compatible with Electron's `src/main/library.ts`.
 
-use crate::settings::write_json_atomic;
+use crate::settings::{append_line_checked, write_json_atomic};
 use base64::{DecodeError, Engine as _, engine::general_purpose::STANDARD};
 use image::imageops::FilterType;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
@@ -15,6 +16,8 @@ pub const DECK_NAME_MAX: usize = 120;
 pub const KV_MAX_BYTES: u64 = 50 * 1024 * 1024;
 pub const THUMB_WIDTH: u32 = 320;
 pub const THUMB_QUALITY: u8 = 80;
+pub const JOURNAL_FILE: &str = "events.journal.jsonl";
+pub const JOURNAL_COMPACT_EVERY: usize = 32;
 pub const CANVAS_INVALID: &str =
     "Use a width and height from 320 to 7680 pixels, at most 3840\u{00d7}2160 in total.";
 
@@ -137,13 +140,50 @@ fn is_playback(v: Option<&Value>) -> Option<&str> {
     }
 }
 
-fn write_thumbnails_later(thumbs: Vec<(PathBuf, PathBuf)>) {
-    std::thread::spawn(move || {
+/// Default bounded worker count for background thumbnails: leaves at least half the logical
+/// CPUs free for on-air capture, frame pacing and rendering, capped at 4.
+pub fn default_thumb_threads() -> usize {
+    let cpus = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+    (cpus / 2).clamp(1, 4)
+}
+
+/// Generates thumbnails for `(src, dst)` pairs using at most `max_threads` worker threads.
+pub fn write_thumbnails_bounded(thumbs: &[(PathBuf, PathBuf)], max_threads: usize) {
+    if thumbs.is_empty() {
+        return;
+    }
+    let workers = max_threads.max(1).min(thumbs.len());
+    if workers == 1 {
         for (src, dst) in thumbs {
             if !dst.exists() && src.exists() {
-                let _ = write_thumbnail(&src, &dst);
+                let _ = write_thumbnail(src, dst);
             }
         }
+        return;
+    }
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                let idx = next.fetch_add(1, Ordering::Relaxed);
+                if idx >= thumbs.len() {
+                    break;
+                }
+                let (src, dst) = &thumbs[idx];
+                if !dst.exists() && src.exists() {
+                    let _ = write_thumbnail(src, dst);
+                }
+            });
+        }
+    });
+}
+
+fn write_thumbnails_later(thumbs: Vec<(PathBuf, PathBuf)>) {
+    let threads = default_thumb_threads();
+    std::thread::spawn(move || {
+        write_thumbnails_bounded(&thumbs, threads);
     });
 }
 
@@ -670,24 +710,225 @@ pub fn stage_media_deck(
     Ok(staged)
 }
 
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+fn sanitize_event(ev: &mut Value) {
+    let Some(obj) = ev.as_object_mut() else {
+        return;
+    };
+    let deck_count = obj
+        .get("deckIds")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    if let Some(raw_secs) = obj.get("sections").cloned()
+        && let Ok(sanitized) =
+            sections_rs::port::sanitize_sections(raw_secs, deck_count as f64)
+    {
+        let cleaned: Vec<Value> = sanitized
+            .into_iter()
+            .filter_map(|mut s| {
+                let o = s.as_object_mut()?;
+                let name = o.get("name")?.as_str()?.trim().to_string();
+                if name.is_empty() {
+                    return None;
+                }
+                o.insert("name".into(), Value::String(name));
+                Some(s)
+            })
+            .collect();
+        obj.insert("sections".into(), Value::Array(cleaned));
+    }
+    if let Some(raw_canvas) = obj.get("canvas").cloned() {
+        match canvas_rs::port::sanitize_canvas(raw_canvas) {
+            Ok(Some(c)) => {
+                obj.insert("canvas".into(), c);
+            }
+            _ => {
+                obj.remove("canvas");
+            }
+        }
+    }
+    if let Some(raw_outputs) = obj.get("outputs").cloned() {
+        if let Some(c) = sanitize_event_outputs(&raw_outputs) {
+            obj.insert("outputs".into(), c);
+        } else {
+            obj.remove("outputs");
+        }
+    }
+    for k in ["createdAt", "lastOpened"] {
+        if let Some(v) = obj.get(k) {
+            let ok = v.as_f64().is_some_and(|n| n.is_finite() && n >= 0.0);
+            if !ok {
+                obj.remove(k);
+            }
+        }
+    }
+    if obj.get("archived") != Some(&Value::Bool(true)) {
+        obj.remove("archived");
+    }
+    if !obj.get("kvName").is_some_and(Value::is_string) {
+        obj.remove("kvName");
+    }
+}
+
+fn apply_journal_entry(events: &mut Vec<Value>, entry: &Value) -> bool {
+    let Some(op) = entry.get("op").and_then(Value::as_str) else {
+        return false;
+    };
+    match op {
+        "putEvent" => {
+            let Some(mut ev) = entry.get("event").cloned() else {
+                return false;
+            };
+            let Some(id) = ev.get("id").and_then(Value::as_str).map(ToString::to_string) else {
+                return false;
+            };
+            sanitize_event(&mut ev);
+            if let Some(slot) = events
+                .iter_mut()
+                .find(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str()))
+            {
+                *slot = ev;
+            } else {
+                events.push(ev);
+            }
+            true
+        }
+        "deleteEvent" => {
+            let Some(id) = entry.get("id").and_then(Value::as_str) else {
+                return false;
+            };
+            events.retain(|e| e.get("id").and_then(Value::as_str) != Some(id));
+            true
+        }
+        "touch" => {
+            let (Some(id), Some(ts)) = (
+                entry.get("id").and_then(Value::as_str),
+                entry.get("lastOpened"),
+            ) else {
+                return false;
+            };
+            if let Some(ev) = events
+                .iter_mut()
+                .find(|e| e.get("id").and_then(Value::as_str) == Some(id))
+                && let Some(obj) = ev.as_object_mut()
+            {
+                obj.insert("lastOpened".into(), ts.clone());
+                sanitize_event(ev);
+            }
+            true
+        }
+        "addDeck" => {
+            let (Some(id), Some(deck_id)) = (
+                entry.get("id").and_then(Value::as_str),
+                entry.get("deckId").and_then(Value::as_str),
+            ) else {
+                return false;
+            };
+            if let Some(ev) = events
+                .iter_mut()
+                .find(|e| e.get("id").and_then(Value::as_str) == Some(id))
+                && let Some(Value::Array(ids)) = ev.get_mut("deckIds")
+                && !ids.iter().any(|x| x.as_str() == Some(deck_id))
+            {
+                ids.push(Value::String(deck_id.to_string()));
+            }
+            true
+        }
+        "removeDeck" => {
+            let (Some(id), Some(deck_id)) = (
+                entry.get("id").and_then(Value::as_str),
+                entry.get("deckId").and_then(Value::as_str),
+            ) else {
+                return false;
+            };
+            if let Some(ev) = events
+                .iter_mut()
+                .find(|e| e.get("id").and_then(Value::as_str) == Some(id))
+                && let Some(obj) = ev.as_object_mut()
+                && let Some(pos) = obj
+                    .get("deckIds")
+                    .and_then(Value::as_array)
+                    .and_then(|a| a.iter().position(|x| x.as_str() == Some(deck_id)))
+            {
+                if let Some(Value::Array(ids)) = obj.get_mut("deckIds") {
+                    ids.remove(pos);
+                }
+                if let Some(Value::Array(secs)) = obj.get_mut("sections") {
+                    for s in secs {
+                        if let Some(so) = s.as_object_mut()
+                            && let Some(at) = so.get("at").and_then(Value::as_u64)
+                            && (at as usize) > pos
+                        {
+                            so.insert("at".into(), json!(at - 1));
+                        }
+                    }
+                }
+            }
+            true
+        }
+        "patchOutputs" => {
+            let (Some(id), Some(outputs)) = (
+                entry.get("id").and_then(Value::as_str),
+                entry.get("outputs"),
+            ) else {
+                return false;
+            };
+            if let Some(clean) = sanitize_event_outputs(outputs)
+                && let Some(ev) = events
+                    .iter_mut()
+                    .find(|e| e.get("id").and_then(Value::as_str) == Some(id))
+                && let Some(obj) = ev.as_object_mut()
+            {
+                obj.insert("outputs".into(), clean);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
 pub struct Library {
     root: PathBuf,
     events: Vec<Value>,
     deck_cache: HashMap<String, Value>,
     /// Decks whose old edit.* could not be deleted (still open in PowerPoint); see `discard_edit`.
     stale_edits: HashSet<String>,
+    journal_enabled: bool,
+    events_base_hash: u64,
+    journal_pending: usize,
+    journal_compact_every: usize,
 }
 
 impl Library {
     pub fn new(root: PathBuf) -> Result<Self, String> {
         fs::create_dir_all(root.join("decks")).map_err(|e| e.to_string())?;
-        let events = Self::load_events(&root)?;
+        let (events, events_base_hash, journal_pending) = Self::load_events_with_journal(&root)?;
         Ok(Self {
             root,
             events,
             deck_cache: HashMap::new(),
             stale_edits: HashSet::new(),
+            journal_enabled: true,
+            events_base_hash,
+            journal_pending,
+            journal_compact_every: JOURNAL_COMPACT_EVERY,
         })
+    }
+
+    pub fn set_journal_enabled(&mut self, enabled: bool) {
+        self.journal_enabled = enabled;
+    }
+
+    pub fn journal_pending(&self) -> usize {
+        self.journal_pending
     }
 
     pub fn root(&self) -> &Path {
@@ -696,6 +937,10 @@ impl Library {
 
     fn events_file(&self) -> PathBuf {
         self.root.join("events.json")
+    }
+
+    fn journal_file(&self) -> PathBuf {
+        self.root.join(JOURNAL_FILE)
     }
 
     fn deck_dir(&self, deck_id: &str) -> Result<PathBuf, String> {
@@ -730,12 +975,22 @@ impl Library {
         Ok(self.root.join("kv").join(event_id))
     }
 
-    pub(crate) fn load_events(root: &Path) -> Result<Vec<Value>, String> {
+    /// Reads only `events.json` (the format used by Electron and older Rust builds).
+    pub fn load_events_legacy(root: &Path) -> Result<Vec<Value>, String> {
+        let (events, _) = Self::load_events_snapshot(root)?;
+        Ok(events)
+    }
+
+    fn load_events_snapshot(root: &Path) -> Result<(Vec<Value>, u64), String> {
         let file = root.join("events.json");
         if !file.exists() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), 0));
         }
-        let text = fs::read_to_string(&file).map_err(|_| {
+        let bytes = fs::read(&file).map_err(|_| {
+            "events.json is damaged and cannot be read. Restore it from a backup, or delete the file to start over.".to_string()
+        })?;
+        let base_hash = fnv1a_64(&bytes);
+        let text = String::from_utf8(bytes).map_err(|_| {
             "events.json is damaged and cannot be read. Restore it from a backup, or delete the file to start over.".to_string()
         })?;
         let parsed: Value = serde_json::from_str(&text).map_err(|_| {
@@ -745,68 +1000,92 @@ impl Library {
             return Err("events.json is damaged and cannot be read. Restore it from a backup, or delete the file to start over.".into());
         };
         for ev in &mut arr {
-            let Some(obj) = ev.as_object_mut() else {
-                continue;
-            };
-            let deck_count = obj
-                .get("deckIds")
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len);
-            if let Some(raw_secs) = obj.get("sections").cloned()
-                && let Ok(sanitized) =
-                    sections_rs::port::sanitize_sections(raw_secs, deck_count as f64)
-            {
-                let cleaned: Vec<Value> = sanitized
-                    .into_iter()
-                    .filter_map(|mut s| {
-                        let o = s.as_object_mut()?;
-                        let name = o.get("name")?.as_str()?.trim().to_string();
-                        if name.is_empty() {
-                            return None;
-                        }
-                        o.insert("name".into(), Value::String(name));
-                        Some(s)
-                    })
-                    .collect();
-                obj.insert("sections".into(), Value::Array(cleaned));
-            }
-            if let Some(raw_canvas) = obj.get("canvas").cloned() {
-                match canvas_rs::port::sanitize_canvas(raw_canvas) {
-                    Ok(Some(c)) => {
-                        obj.insert("canvas".into(), c);
-                    }
-                    _ => {
-                        obj.remove("canvas");
-                    }
-                }
-            }
-            if let Some(raw_outputs) = obj.get("outputs").cloned() {
-                if let Some(c) = sanitize_event_outputs(&raw_outputs) {
-                    obj.insert("outputs".into(), c);
-                } else {
-                    obj.remove("outputs");
-                }
-            }
-            for k in ["createdAt", "lastOpened"] {
-                if let Some(v) = obj.get(k) {
-                    let ok = v.as_f64().is_some_and(|n| n.is_finite() && n >= 0.0);
-                    if !ok {
-                        obj.remove(k);
-                    }
-                }
-            }
-            if obj.get("archived") != Some(&Value::Bool(true)) {
-                obj.remove("archived");
-            }
-            if !obj.get("kvName").is_some_and(Value::is_string) {
-                obj.remove("kvName");
-            }
+            sanitize_event(ev);
         }
-        Ok(arr)
+        Ok((arr, base_hash))
     }
 
-    fn save_events(&self) -> Result<(), String> {
-        write_json_atomic(&self.events_file(), &Value::Array(self.events.clone()))
+    fn load_events_with_journal(root: &Path) -> Result<(Vec<Value>, u64, usize), String> {
+        let (mut arr, base_hash) = Self::load_events_snapshot(root)?;
+        let journal = root.join(JOURNAL_FILE);
+        if !journal.is_file() {
+            return Ok((arr, base_hash, 0));
+        }
+        let Ok(raw) = fs::read(&journal) else {
+            return Ok((arr, base_hash, 0));
+        };
+        // Only complete newline-terminated lines are considered committed; a crash mid-write
+        // leaves a trailing fragment without '\n' (or with a mismatched checksum), which is ignored.
+        let expected_base = format!("{base_hash:016x}");
+        let mut pending = 0usize;
+        let mut start = 0usize;
+        while let Some(rel_nl) = raw[start..].iter().position(|&b| b == b'\n') {
+            let mut end = start + rel_nl;
+            if end > start && raw[end - 1] == b'\r' {
+                end -= 1;
+            }
+            let line = &raw[start..end];
+            start += rel_nl + 1;
+            if line.is_empty() {
+                continue;
+            }
+            let Ok(line_str) = std::str::from_utf8(line) else {
+                break;
+            };
+            let Some((hex_crc, json_str)) = line_str.split_once('|') else {
+                break;
+            };
+            let Ok(crc) = u64::from_str_radix(hex_crc, 16) else {
+                break;
+            };
+            if crc != fnv1a_64(json_str.as_bytes()) {
+                break;
+            }
+            let Ok(entry) = serde_json::from_str::<Value>(json_str) else {
+                break;
+            };
+            // If `events.json` was already compacted (or overwritten by Electron/older Rust),
+            // its hash differs from `base` and the stale journal must not be replayed.
+            if entry.get("base").and_then(Value::as_str) != Some(expected_base.as_str()) {
+                return Ok((arr, base_hash, 0));
+            }
+            if !apply_journal_entry(&mut arr, &entry) {
+                break;
+            }
+            pending += 1;
+        }
+        Ok((arr, base_hash, pending))
+    }
+
+    pub(crate) fn load_events(root: &Path) -> Result<Vec<Value>, String> {
+        let (events, _, _) = Self::load_events_with_journal(root)?;
+        Ok(events)
+    }
+
+    pub fn compact_events(&mut self) -> Result<(), String> {
+        let path = self.events_file();
+        write_json_atomic(&path, &Value::Array(self.events.clone()))?;
+        self.events_base_hash = fs::read(&path).map(|b| fnv1a_64(&b)).unwrap_or(0);
+        let _ = fs::remove_file(self.journal_file());
+        self.journal_pending = 0;
+        Ok(())
+    }
+
+    fn record_event_op(&mut self, mut entry: Value) -> Result<(), String> {
+        if !self.journal_enabled || !self.events_file().is_file() {
+            return self.compact_events();
+        }
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert("base".into(), Value::String(format!("{:016x}", self.events_base_hash)));
+        }
+        let json_str = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
+        let line = format!("{:016x}|{json_str}\n", fnv1a_64(json_str.as_bytes()));
+        append_line_checked(&self.journal_file(), &line)?;
+        self.journal_pending += 1;
+        if self.journal_pending >= self.journal_compact_every {
+            self.compact_events()?;
+        }
+        Ok(())
     }
 
     fn find_event_idx(&self, event_id: &str) -> Result<usize, String> {
@@ -861,7 +1140,7 @@ impl Library {
         }
         let val = Value::Object(ev);
         self.events.push(val.clone());
-        if let Err(e) = self.save_events() {
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": val })) {
             self.events.pop();
             return Err(e);
         }
@@ -870,15 +1149,20 @@ impl Library {
 
     pub fn touch_event(&mut self, event_id: &str, now: i64) -> Result<Value, String> {
         let idx = self.find_event_idx(event_id)?;
+        let prev = self.events[idx].clone();
         if let Some(obj) = self.events[idx].as_object_mut() {
             obj.insert("lastOpened".into(), json!(now));
         }
-        self.save_events()?;
+        if let Err(e) = self.record_event_op(json!({ "op": "touch", "id": event_id, "lastOpened": now })) {
+            self.events[idx] = prev;
+            return Err(e);
+        }
         Ok(self.events[idx].clone())
     }
 
     pub fn set_archived(&mut self, event_id: &str, archived: bool) -> Result<Value, String> {
         let idx = self.find_event_idx(event_id)?;
+        let prev = self.events[idx].clone();
         if let Some(obj) = self.events[idx].as_object_mut() {
             if archived {
                 obj.insert("archived".into(), Value::Bool(true));
@@ -886,7 +1170,11 @@ impl Library {
                 obj.remove("archived");
             }
         }
-        self.save_events()?;
+        let next_ev = self.events[idx].clone();
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
+            self.events[idx] = prev;
+            return Err(e);
+        }
         Ok(self.events[idx].clone())
     }
 
@@ -902,8 +1190,11 @@ impl Library {
                     .collect()
             })
             .unwrap_or_default();
-        self.events.remove(idx);
-        self.save_events()?;
+        let removed = self.events.remove(idx);
+        if let Err(e) = self.record_event_op(json!({ "op": "deleteEvent", "id": event_id })) {
+            self.events.insert(idx, removed);
+            return Err(e);
+        }
         for id in deck_ids {
             if self.event_of_deck(&id).is_some() {
                 continue;
@@ -1177,7 +1468,15 @@ impl Library {
         {
             arr.push(Value::String(deck_id.to_string()));
         }
-        self.save_events()?;
+        if let Err(e) = self.record_event_op(json!({ "op": "addDeck", "id": event_id, "deckId": deck_id })) {
+            if let Some(arr) = self.events[idx]
+                .get_mut("deckIds")
+                .and_then(Value::as_array_mut)
+            {
+                arr.retain(|x| x.as_str() != Some(deck_id));
+            }
+            return Err(e);
+        }
         Ok(true)
     }
 
@@ -1253,7 +1552,8 @@ impl Library {
                 obj.insert("sections".into(), split["sections"].clone());
             }
         }
-        if let Err(e) = self.save_events() {
+        let next_ev = self.events[idx].clone();
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
             self.events[idx] = prev;
             return Err(e);
         }
@@ -1322,7 +1622,8 @@ impl Library {
         if let Some(obj) = self.events[idx].as_object_mut() {
             obj.insert("sections".into(), Value::Array(sections));
         }
-        if let Err(e) = self.save_events() {
+        let next_ev = self.events[idx].clone();
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
             self.events[idx] = prev;
             return Err(e);
         }
@@ -1353,7 +1654,8 @@ impl Library {
         if !found {
             return Err("Section not found. Reload the app, then try again.".into());
         }
-        if let Err(e) = self.save_events() {
+        let next_ev = self.events[idx].clone();
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
             self.events[idx] = prev;
             return Err(e);
         }
@@ -1372,7 +1674,8 @@ impl Library {
         if !found {
             return Err("Section not found. Reload the app, then try again.".into());
         }
-        if let Err(e) = self.save_events() {
+        let next_ev = self.events[idx].clone();
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
             self.events[idx] = prev;
             return Err(e);
         }
@@ -1517,7 +1820,8 @@ impl Library {
                 }
             }
         }
-        if let Err(e) = self.save_events() {
+        let next_ev = self.events[idx].clone();
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
             self.events[idx] = prev;
             return Err(e);
         }
@@ -1544,10 +1848,18 @@ impl Library {
         let Some(next) = sanitize_event_outputs(&Value::Object(merged)) else {
             return false;
         };
+        let prev = self.events[idx].clone();
         if let Some(obj) = self.events[idx].as_object_mut() {
-            obj.insert("outputs".into(), next);
+            obj.insert("outputs".into(), next.clone());
         }
-        self.save_events().is_ok()
+        if self
+            .record_event_op(json!({ "op": "patchOutputs", "id": event_id, "outputs": next }))
+            .is_err()
+        {
+            self.events[idx] = prev;
+            return false;
+        }
+        true
     }
 
     /// Takes the deck out of its event. Answers its folder, for `delete_deck_folder`.
@@ -1577,7 +1889,7 @@ impl Library {
                 }
             }
         }
-        if let Err(e) = self.save_events() {
+        if let Err(e) = self.record_event_op(json!({ "op": "removeDeck", "id": event_id, "deckId": deck_id })) {
             self.events[idx] = prev;
             return Err(e);
         }
@@ -1633,7 +1945,8 @@ impl Library {
             obj.insert("kv".into(), Value::String(file));
             obj.insert("kvName".into(), json!(name));
         }
-        if let Err(e) = self.save_events() {
+        let next_ev = self.events[idx].clone();
+        if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
             self.events[idx] = prev;
             let _ = fs::remove_file(&target);
             return Err(e);
@@ -1652,7 +1965,8 @@ impl Library {
                 obj.remove("kv");
                 obj.remove("kvName");
             }
-            if let Err(e) = self.save_events() {
+            let next_ev = self.events[idx].clone();
+            if let Err(e) = self.record_event_op(json!({ "op": "putEvent", "event": next_ev })) {
                 self.events[idx] = prev;
                 return Err(e);
             }
@@ -1679,7 +1993,7 @@ impl Library {
         if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
             ids.push(Value::String(id.clone()));
         }
-        if let Err(e) = self.save_events() {
+        if let Err(e) = self.record_event_op(json!({ "op": "addDeck", "id": staged.event_id, "deckId": id })) {
             if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
                 ids.retain(|x| x.as_str() != Some(id.as_str()));
             }
@@ -1818,7 +2132,7 @@ impl Library {
             if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
                 ids.push(Value::String(id.clone()));
             }
-            if let Err(e) = self.save_events() {
+            if let Err(e) = self.record_event_op(json!({ "op": "addDeck", "id": event_id, "deckId": id })) {
                 if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
                     ids.retain(|x| x.as_str() != Some(id.as_str()));
                 }
@@ -2687,6 +3001,173 @@ mod tests {
         let deck = reloaded.get_deck(&id).unwrap();
         assert_eq!(deck["playerReport"], Value::Array(clean));
         assert_eq!(deck["name"], json!("Deck"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parallel_thumbnails_are_byte_for_byte_identical_across_thread_counts() {
+        let root = tmp("bc-lib-thumbs-eq");
+        let src_dir = root.join("slides");
+        fs::create_dir_all(&src_dir).unwrap();
+        let mut srcs = Vec::new();
+        for i in 0..12u32 {
+            let p = src_dir.join(format!("{:03}.png", i + 1));
+            let mut img = image::RgbImage::from_pixel(640, 360, image::Rgb([(i * 19) as u8, 120, 210]));
+            for y in 0..40 {
+                for x in 0..640 {
+                    img.put_pixel(x, y, image::Rgb([30, (i * 21) as u8, 90]));
+                }
+            }
+            img.save(&p).unwrap();
+            srcs.push(p);
+        }
+        let mut ref_bytes: Vec<Vec<u8>> = Vec::new();
+        for threads in [1usize, 2, 4, 8] {
+            let out_dir = root.join(format!("out-{threads}"));
+            let pairs: Vec<(PathBuf, PathBuf)> = srcs
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (s.clone(), out_dir.join(format!("{:03}.jpg", i + 1))))
+                .collect();
+            write_thumbnails_bounded(&pairs, threads);
+            let got: Vec<Vec<u8>> = pairs.iter().map(|(_, d)| fs::read(d).unwrap()).collect();
+            if ref_bytes.is_empty() {
+                ref_bytes = got;
+            } else {
+                assert_eq!(got, ref_bytes, "thumbnails differed at threads={threads}");
+            }
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn journal_opens_legacy_events_json_and_survives_crash_at_every_write_step() {
+        // 1. Old events.json (no journal) opens identically.
+        let root = tmp("bc-lib-journal-steps");
+        let ev_id = Uuid::new_v4().to_string();
+        let legacy = json!([{
+            "id": ev_id,
+            "name": "Legacy Sunday",
+            "deckIds": [],
+            "createdAt": 1700000000000_i64,
+            "lastOpened": 1700000000000_i64,
+            "outputs": { "hdmi": true, "omt": false, "ndi": false }
+        }]);
+        fs::write(root.join("events.json"), serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
+        let mut lib = Library::new(root.clone()).unwrap();
+        assert_eq!(lib.list_events(), legacy.as_array().unwrap().clone());
+        assert_eq!(lib.journal_pending(), 0);
+
+        // 2. Crash after every single write step during an append (touch_event):
+        let old_state = lib.list_events();
+        lib.touch_event(&ev_id, 1700000005000).unwrap();
+        let new_state = lib.list_events();
+        assert_eq!(lib.journal_pending(), 1);
+        let full_journal = fs::read(root.join(JOURNAL_FILE)).unwrap();
+
+        // Step A: truncated at EVERY byte offset before the trailing '\n' -> opens with OLD state.
+        for cut in 0..full_journal.len() {
+            fs::write(root.join(JOURNAL_FILE), &full_journal[..cut]).unwrap();
+            let reopened = Library::new(root.clone()).unwrap();
+            assert_eq!(
+                reopened.list_events(),
+                old_state,
+                "truncated journal at byte {cut} must recover old state, never a mix"
+            );
+        }
+        // Step B: corrupted byte inside the committed line -> bad CRC -> opens with OLD state.
+        let mut bad_crc = full_journal.clone();
+        bad_crc[20] ^= 0x01;
+        fs::write(root.join(JOURNAL_FILE), &bad_crc).unwrap();
+        assert_eq!(Library::new(root.clone()).unwrap().list_events(), old_state);
+
+        // Step C: complete line on disk -> opens with NEW state.
+        fs::write(root.join(JOURNAL_FILE), &full_journal).unwrap();
+        assert_eq!(Library::new(root.clone()).unwrap().list_events(), new_state);
+
+        // 3. Crash after every single write step during compaction (including S_new == S_old revert!):
+        let deck = lib
+            .add_rendered_deck(&ev_id, "Intro", "image", 16, 9, vec![vec![1]], None, &[], None)
+            .unwrap();
+        let deck_id = deck["id"].as_str().unwrap().to_string();
+        let with_deck = lib.list_events();
+        let journal_with_deck = fs::read(root.join(JOURNAL_FILE)).unwrap();
+        let events_before_compact = fs::read(root.join("events.json")).unwrap();
+
+        // Step D: tmp file written before rename -> events.json still old, journal has deck -> NEW state.
+        let tmp_file = root.join("events.json.crash.tmp");
+        fs::write(&tmp_file, serde_json::to_string_pretty(&with_deck).unwrap()).unwrap();
+        assert_eq!(Library::new(root.clone()).unwrap().list_events(), with_deck);
+        let _ = fs::remove_file(&tmp_file);
+
+        // Step E: events.json ALREADY renamed over old file, crash BEFORE journal is deleted!
+        // Must open with NEW state and must NOT double-apply addDeck or corrupt!
+        fs::write(root.join("events.json"), serde_json::to_string_pretty(&with_deck).unwrap()).unwrap();
+        fs::write(root.join(JOURNAL_FILE), &journal_with_deck).unwrap();
+        let after_rename_crash = Library::new(root.clone()).unwrap();
+        assert_eq!(after_rename_crash.list_events(), with_deck);
+        assert_eq!(after_rename_crash.list_events()[0]["deckIds"], json!([deck_id]));
+
+        // Step F: full-revert compaction edge case (events.json reverts to identical bytes as base,
+        // crash right after rename before removing journal): because the reverting op was appended
+        // to the journal before rename, replay still lands on exact NEW state!
+        fs::write(root.join("events.json"), &events_before_compact).unwrap();
+        fs::write(root.join(JOURNAL_FILE), &journal_with_deck).unwrap();
+        let mut revert_lib = Library::new(root.clone()).unwrap();
+        let _ = revert_lib.remove_deck(&ev_id, &deck_id).unwrap();
+        revert_lib.touch_event(&ev_id, 1700000000000).unwrap();
+        let reverted_state = revert_lib.list_events();
+        assert_eq!(reverted_state, old_state);
+        let journal_with_revert = fs::read(root.join(JOURNAL_FILE)).unwrap();
+        // Simulate rename completed (now byte-identical to original events.json) + crash before unlink:
+        fs::write(root.join("events.json"), &events_before_compact).unwrap();
+        fs::write(root.join(JOURNAL_FILE), &journal_with_revert).unwrap();
+        assert_eq!(Library::new(root.clone()).unwrap().list_events(), reverted_state);
+
+        // Step G: journal removed after compaction -> opens with NEW state.
+        let _ = fs::remove_file(root.join(JOURNAL_FILE));
+        assert_eq!(Library::new(root.clone()).unwrap().list_events(), reverted_state);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn journal_compatibility_with_electron_and_older_rust() {
+        let root = tmp("bc-lib-journal-compat");
+        let mut lib = Library::new(root.clone()).unwrap();
+        let ev = lib.create_event("Sunday", 1_700_000_000_000, None).unwrap();
+        let ev_id = ev["id"].as_str().unwrap().to_string();
+
+        // Add a deck: persisted in journal, NOT yet compacted into events.json (< 32 changes).
+        let deck = lib
+            .add_rendered_deck(&ev_id, "Worship", "image", 16, 9, vec![vec![1]], None, &[], None)
+            .unwrap();
+        let deck_id = deck["id"].as_str().unwrap().to_string();
+        assert_eq!(lib.journal_pending(), 1);
+
+        // Electron and older Rust only read `events.json` (`load_events_legacy`):
+        // they CAN open the folder without error, BUT silently miss uncompacted changes!
+        let legacy_view = Library::load_events_legacy(&root).unwrap();
+        assert_eq!(
+            legacy_view[0]["deckIds"],
+            json!([]),
+            "Electron / older Rust opens without error but silently loses uncompacted deck"
+        );
+
+        // If Electron/older Rust then saves a change to events.json, reopening new Rust sees
+        // baseHash mismatch and keeps Electron's write instead of corrupting it (losing journal).
+        let mut electron_events = legacy_view;
+        electron_events[0]["name"] = json!("Edited in Electron");
+        write_json_atomic(&root.join("events.json"), &Value::Array(electron_events)).unwrap();
+        let reopened = Library::new(root.clone()).unwrap();
+        assert_eq!(reopened.list_events()[0]["name"], json!("Edited in Electron"));
+        assert_eq!(reopened.list_events()[0]["deckIds"], json!([]));
+
+        // After compaction, Electron / older Rust sees the exact state.
+        let mut lib2 = Library::new(root.clone()).unwrap();
+        lib2.restore_deck(&deck_id, &ev_id).unwrap();
+        lib2.compact_events().unwrap();
+        let legacy_after = Library::load_events_legacy(&root).unwrap();
+        assert_eq!(legacy_after[0]["deckIds"], json!([deck_id]));
         let _ = fs::remove_dir_all(&root);
     }
 }

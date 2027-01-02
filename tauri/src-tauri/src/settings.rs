@@ -217,6 +217,25 @@ pub fn write_json_atomic(path: &Path, data: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Appends one complete journal line under the same crash-handoff guard as `write_json_atomic`.
+pub fn append_line_checked(path: &Path, line: &str) -> Result<usize, String> {
+    use std::io::Write;
+    if crate::crash::crashing() {
+        return Err("Bridgecast is restarting. Nothing was saved.".into());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("failed to create directory: {e}"))?;
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    file.write_all(line.as_bytes())
+        .map_err(|e| format!("failed to append {}: {e}", path.display()))?;
+    Ok(line.len())
+}
+
 /// Electron's sentence; the file system's own words go to the log.
 const SAVE_FAILED: &str = "Could not save settings. Check free disk space, then try again.";
 
