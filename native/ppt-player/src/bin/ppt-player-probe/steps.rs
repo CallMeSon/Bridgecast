@@ -1,6 +1,7 @@
 //! `--steps <slide>`: plays every transition and animation step from that slide on, from its start
-//! to its end at 60 fps, and says whether the picture changes while it runs. Each step is one line of
-//! `<out>/steps.jsonl`, written as soon as it ends, so a crash keeps all the lines before it.
+//! to its end at 60 fps, and says whether the picture changes while it runs and whether there is
+//! sound. Each step is one line of `<out>/steps.jsonl`, written as soon as it ends, so a crash keeps
+//! all the lines before it.
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -26,6 +27,8 @@ struct Step {
     /// Pictures that differ from the one before, the one before the press included: 0 stands still,
     /// 1 only appears.
     changes: usize,
+    /// The player gives a signal that is not silence from the step's start on.
+    sound: bool,
     first_frame_ms: f64,
     /// The frames after the first.
     median_ms: f64,
@@ -71,6 +74,18 @@ fn play(
     (frames, changes, times_ms)
 }
 
+/// Sound is decoded behind the pictures, so silence is asked about once more.
+fn sounds(player: &mut Player, from: f64, to: f64) -> bool {
+    let mut heard = || {
+        let slice = player.audio_at(from, (to - from).max(1.0), 48_000);
+        slice.samples.iter().any(|s| s.abs() > 0.001)
+    };
+    heard() || {
+        std::thread::sleep(Duration::from_millis(200));
+        heard()
+    }
+}
+
 fn line(log: &mut std::fs::File, mut step: Step, mut times_ms: Vec<f64>) -> Result<(), String> {
     step.first_frame_ms = times_ms.remove(0);
     times_ms.sort_by(f64::total_cmp);
@@ -109,6 +124,7 @@ pub fn run(args: &Args, first: usize) -> Result<(), String> {
             secs,
             frames,
             changes,
+            sound: false,
             first_frame_ms: 0.0,
             median_ms: 0.0,
             max_ms: 0.0,
@@ -126,7 +142,8 @@ pub fn run(args: &Args, first: usize) -> Result<(), String> {
         let until = if player.is_moving(busy) { busy + ENDLESS_SECS } else { busy };
         let name = format!("s{slide:03}-{step:02}");
         let (frames, changes, times) = play(&mut player, args, &name, lead, until, true, &mut last);
-        line(&mut log, new(false, playing, until - lead, frames, changes), times)?;
+        let at_rest = new(false, playing, until - lead, frames, changes);
+        line(&mut log, Step { sound: sounds(&mut player, lead, until), ..at_rest }, times)?;
 
         match player.next() {
             StepOutcome::Slide(_) => {

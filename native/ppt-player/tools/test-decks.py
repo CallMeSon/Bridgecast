@@ -172,6 +172,7 @@ def report(linux, windows, out):
                 row[f"{system}_max_ms"] = round(max((s["max_ms"] for s in mine), default=0), 1)
                 row[f"{system}_over_16_7"] = sum(s["over_16_7ms"] for s in mine)
                 row[f"{system}_played"] = int(bool(mine))
+                row[f"{system}_sound"] = int(any(s["sound"] for s in mine))
                 row[f"{system}_notices"] = " | ".join(
                     i["text"] for i in export.get("report", []) if i["slide"] == n)
                 row[f"{system}_unsupported"] = " | ".join(
