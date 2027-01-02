@@ -12,9 +12,12 @@ the installed Electron `Bridgecast` app.
    `tauri/RELEASE_NOTES.md` for it. The notes start with "Bridgecast Tauri <version> " and hold this
    version only; the release page and the app show them. One line per paragraph or bullet, no HTML.
 2. Merge that into `main`, then start the workflow **Tauri installer** on `main` with `release` on.
-   It stops when the branch is not `main`, when `tauri-v<version>` exists already (a draft counts),
-   when the notes do not name the version, or when the signature of the installer does not fit the
-   public key in `tauri.conf.json` (`scripts/tauri-release.mjs`).
+   When the installer is built, the job `sign` waits for the owner: open the run on GitHub, **Review
+   deployments**, tick `release`, **Approve and deploy**. Without the approval nothing is signed and
+   there is no draft.
+   The workflow stops when the branch is not `main`, when `tauri-v<version>` exists already (a draft
+   counts), when the notes do not name the version, or when the signature of the installer does not
+   fit the public key in `tauri.conf.json` or does not name the version (`scripts/tauri-release.mjs`).
 3. Read the draft prerelease `tauri-v<version>` and publish it. Keep it a prerelease, never Latest.
    It holds the installer, its `.sig` and `latest-tauri.json`, never `latest.yml`. Installed apps
    find it once it is published.
@@ -24,9 +27,16 @@ With `release` off the same workflow builds an unsigned installer for a test, fr
 
 ## The signing key
 
-The owner made the key pair on 2 January 2027. The secret half is the GitHub secret
-`TAURI_SIGNING_PRIVATE_KEY`; it has no password, and only the build step of a release gets it. The
-public half is `plugins.updater.pubkey` in `tauri.conf.json`. `endpoints` stays `[]`, because the
+The owner made the key pair on 2 January 2027. The secret half is `TAURI_SIGNING_PRIVATE_KEY` in the
+GitHub environment `release`, which gives it to `main` only and only after the owner's approval; it
+has no password. Only the job `sign` uses that environment. It gets the finished installer, runs no
+build, no install scripts and no actions from others, and signs with the Tauri CLI of
+`tauri/package-lock.json`. Never put the key into a repository secret: every workflow could read it.
+
+The signature also names the version (`--app-version`). With `requireSignedVersion` in
+`tauri.conf.json` the app refuses a signature that names no version or another one.
+
+The public half is `plugins.updater.pubkey` in `tauri.conf.json`. `endpoints` stays `[]`, because the
 app looks for the newest release itself. If the secret key is lost or changed, installed apps refuse
 every later update and have to be installed again by hand.
 

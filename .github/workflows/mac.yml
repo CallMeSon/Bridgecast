@@ -1,5 +1,6 @@
 # Builds the unsigned macOS disks (Intel and Apple silicon).
-# - Release: runs when a release is published, or by hand with a tag; attaches the disks to it.
+# - Release: runs when a release `v<version>` is published, or by hand with a tag; attaches the disks
+#   to it. Releases of the Rust app (`tauri-v<version>`) are for Windows and get none.
 # - Test build: a push to test/mac-build (or a run without a tag) packages "Bridgecast Beta"
 #   (own app id, name and data folder, so it never replaces an installed Bridgecast) and keeps
 #   the disks as a workflow artifact.
@@ -25,6 +26,7 @@ permissions:
 
 jobs:
   mac:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: macos-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}

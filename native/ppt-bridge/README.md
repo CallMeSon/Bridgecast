@@ -86,7 +86,9 @@ running as still images meanwhile. The `app` event (pid, owned) is informational
 
 1. Deletes the `Zone.Identifier` stream of the file (no Protected View).
 2. `Presentations.Open(path, ReadOnly: true, Untitled: false, WithWindow: false)`; `DisplayAlerts = ppAlertsNone`
-   only around Open / Run / Close, the previous value is always restored (try/finally).
+   only around Open / Run / Close, the previous value is always restored (try/finally). `AutomationSecurity` is 3
+   (force disable) during the open, 2 (Trust Center) for `edit`, and then the previous value again; a PowerPoint
+   that does not take it opens nothing.
 3. `ShowType = ppShowTypeWindow` (= 2; 1 is the full-screen Speaker show), read back and the open fails if it
    is not 2, `ShowPresenterView = false`, `LoopUntilStopped = false`,
    `AdvanceMode = ppSlideShowUseSlideTimings`, `View.PointerType = ppSlideShowPointerAlwaysHidden`.

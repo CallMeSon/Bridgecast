@@ -20,9 +20,9 @@ beforeEach(() => {
 })
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 
-const prepare = (pubkey = PUBKEY) =>
+const prepare = (pubkey = PUBKEY, version = '0.2.0') =>
   prepareRelease(dir, {
-    conf: { version: '0.2.0', productName: 'Bridgecast Tauri', plugins: { updater: { pubkey } } },
+    conf: { version, productName: 'Bridgecast Tauri', plugins: { updater: { pubkey } } },
     notes,
     repo: 'CallMeSon/Bridgecast'
   })
@@ -43,6 +43,13 @@ it('a signed installer gets a feed whose address is the name that GitHub gives t
       }
     }
   })
+})
+
+it('a signature that names another version is refused', () => {
+  const other = FILE.replace('0.2.0', '0.2.1')
+  fs.renameSync(path.join(dir, FILE), path.join(dir, other))
+  fs.renameSync(path.join(dir, `${FILE}.sig`), path.join(dir, `${other}.sig`))
+  expect(() => prepare(PUBKEY, '0.2.1')).toThrow('does not name version 0.2.1')
 })
 
 it('a changed byte, a changed signed comment and another key are refused', () => {
