@@ -75,6 +75,7 @@
   - AC-023.12 (Windows) Given a native slide at step 0 that has an animation that starts by itself, one Back shows the previous shown slide and stays there, with every click built when the show has been through it. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
   - AC-023.13 (Windows) Given the slide show changes several times quickly and then stops, then every output ends on the last picture and keeps it; in the Rust app the output window has it within 200 ms of the last change. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
   - AC-023.14 Given a native deck taken before its slide show is ready, at any slide, then it plays as images and the slide show takes over at the start of that slide, so that the next Next plays its first animation. After a Next, a Back or a jump made meanwhile, after a crash or hang, and after Resume PowerPoint the slide stays fully built. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
+  - AC-023.15 (Windows) Given a PowerPoint file with macros, when it is imported or its slide show runs, then its macros do not run; in Edit in PowerPoint the settings of PowerPoint's Trust Center decide. If PowerPoint does not take the setting, the file is not opened and the operator is told to close PowerPoint and try again. [none]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
@@ -92,6 +93,7 @@
   - 2026-12-05 cursor-free capture through a mirror window (plan 2026-12-05-ppt-mirror-capture.md)
   - 2026-12-11 Bridgecast's own copy of the slide show sound and its controls limited (F-018, F-019)
   - 2027-01-01: a deck taken before PowerPoint was ready goes back to the start of its slide once PowerPoint is ready; until now the slide stayed fully built and its animations were lost (owner yes, #153).
+  - 2027-01-02: macros in a deck do not run in a show (approved by the owner).
 
 ### F-024 PowerPoint fallback (never black, never desktop)
 
