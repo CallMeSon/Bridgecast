@@ -45,6 +45,10 @@ export function prepareRelease(folder, { conf, notes, repo }) {
   if (!signatureFits(fs.readFileSync(built), signature, conf.plugins.updater.pubkey)) {
     throw new Error('The installer is not signed with the key that tauri.conf.json names')
   }
+  // Installed apps refuse a signature without the version (requireSignedVersion).
+  if (!Buffer.from(signature, 'base64').toString().includes(`\tversion:${version}\n`)) {
+    throw new Error(`The signature does not name version ${version}`)
+  }
   // GitHub turns the spaces of a file name into dots, and the address has to fit.
   const name = path.basename(built).replaceAll(' ', '.')
   fs.renameSync(built, path.join(folder, name))
