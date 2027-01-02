@@ -41,7 +41,7 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 
 25 `#fefaf5`, 50 `#fef6ee`, 100 `#fdead7`, 200 `#f9dbaf`, 300 `#f7b27a`, 400 `#f38744`, 500 `#ef6820`, 600 `#e04f16`, 700 `#b93815`, 800 `#932f19`, 900 `#772917`, 950 `#511c10`.
 
-- One rule for orange (owner, GitHub issue 254): a filled control that is on (switch, radio, checkbox, primary button) uses `bg-brand-solid`, as Untitled UI draws it. Lines, icons, text and markers of an active or selected thing use the accent.
+- One rule for orange (GitHub issue 254): a filled control that is on (switch, radio, checkbox, primary button) uses `bg-brand-solid`, as Untitled UI draws it. Lines, icons, text and markers of an active or selected thing use the accent.
 - Default orange and `sand` remap `bg-brand-solid` to `brand-700` (hover `brand-800`) in both light and dark themes because white text on orange `brand-600` (`#e04f16`, 3.96:1) and sand `brand-600` (`#d97706`, 3.19:1) falls below the 4.5:1 AA text contrast requirement (`brand-700` gives 5.77:1 orange / 5.02:1 sand). The `violet`, `blue`, and `rose` presets use `brand-600` (hover `brand-700`) in both themes, all >= 4.5:1 against white.
 - Accent presets (Settings > Appearance) recolour this brand scale: default orange `#e04f16`, then `#7c3aed`, `#2563eb`, `#e11d48`, `#f59e0b`, and Custom (picker with hue bar and hex field, live preview; hover and tint shades are derived from the picked colour, rule to be fixed in the build phase).
 - The logo dot is always `#f26f1c` (`SIGNAL`) and never follows the accent.

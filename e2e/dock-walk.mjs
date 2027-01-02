@@ -611,6 +611,50 @@ async function midResize(check) {
   }
 }
 
+/** dockview lays a new size out in a frame of its own, which can come after the resize settle (#242). */
+async function lateLayout(check) {
+  try {
+    await launch()
+    await settle()
+    // Asked as soon as dockview has laid the new size out, before the settle is due.
+    const first = await win.evaluate(() => window.__dock.api().height)
+    await app.setWindowSize('operator', 1280, 720)
+    const early = await win.waitForFunction(
+      (h) =>
+        window.__dock.api().height !== h && {
+          modified: window.__dock.source().modified,
+          why: JSON.stringify(window.__dock.why())
+        },
+      first
+    )
+    const at = await early.jsonValue()
+    check('a resize not yet settled reads as unmodified', !at.modified, at.why)
+    await sleep(1000)
+    const before = await win.evaluate(() => {
+      const raf = window.requestAnimationFrame.bind(window)
+      // Every frame from here on comes after the settle (520 ms).
+      window.requestAnimationFrame = (cb) => setTimeout(() => raf(cb), 1000)
+      return window.__dock.api().height
+    })
+    await app.setWindowSize('operator', 1440, 900)
+    await sleep(3000)
+    const { height, modified, why } = await win.evaluate(() => ({
+      height: window.__dock.api().height,
+      modified: window.__dock.source().modified,
+      why: JSON.stringify(window.__dock.why())
+    }))
+    check(
+      'a dock laid out after the resize settle stays unmodified',
+      height !== before && !modified,
+      why
+    )
+  } catch (e) {
+    check('late layout: ran', false, String(e).split('\n').slice(0, 3).join(' | '))
+  } finally {
+    await quit()
+  }
+}
+
 export async function dockWalk(check) {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true })
   if (process.env.DOCK_STEPS) {
@@ -622,5 +666,6 @@ export async function dockWalk(check) {
   }
   await starts(check)
   await midResize(check)
+  await lateLayout(check)
   await walk(check)
 }
