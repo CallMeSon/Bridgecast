@@ -1,5 +1,6 @@
 // Every window of the app reads its slide from the decks folder itself, and a window without that
-// folder mapping shows the same slide over slide://. Windows, Tauri only: Electron has no mapping.
+// folder mapping shows the same slide over slide://. The pages come with the content policy of
+// tauri.conf.json. Windows, Tauri only: Electron has no mapping.
 // Run: npm run test:e2e:tauri -- slide-folder
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -99,6 +100,13 @@ async function run(env, origin, more) {
 }
 
 await run({}, 'https://bridgecast-slides.example/', async (app, page, reads, window) => {
+  for (const file of ['index.html', 'popout.html']) {
+    const policy = await page.evaluate(
+      async (name) => (await fetch(`/${name}`)).headers.get('content-security-policy'),
+      file
+    )
+    check(/script-src 'self'(;|$)/.test(policy ?? ''), `${file} runs only the app's own scripts`)
+  }
   const [popout] = await Promise.all([
     app.waitForEvent('window'),
     page.getByRole('button', { name: 'Pop out Info', exact: true }).click()

@@ -13,7 +13,18 @@
     "withGlobalTauri": false,
     "windows": [],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: http://slide.localhost https://bridgecast-slides.example",
+        "media-src": "'self' blob: http://slide.localhost https://bridgecast-slides.example",
+        "connect-src": "'self' http://ipc.localhost http://slide.localhost https://bridgecast-slides.example",
+        "frame-src": "http: https:",
+        "object-src": "'none'",
+        "base-uri": "'none'"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {
