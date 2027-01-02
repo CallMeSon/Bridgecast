@@ -10,7 +10,7 @@ Bridgecast is an Electron + React + TypeScript live-event operator console (with
    - `site/landing/bridgecast-landing.html` -> `python3 -I site/landing/build-standalone.py`
    - `docs/ui/reference/ds2/canvas/project/*.dc.html` & `tokens.css` -> DS2 Python generators (`ds2/` is read-only)
    - `package-lock.json` / `Cargo.lock` -> `npm install` / `cargo`
-3. **Dual-shell safety:** Electron (`src/`) ships until Tauri (`tauri/`) passes all suites and owner field checks. Confirm target shell before editing; keep Electron green (`test:e2e:ci` on CI); Tauri writes only to `%APPDATA%\bridgecast-tauri` (never `%APPDATA%\bridgecast`).
+3. **Target shell & data safety:** New work goes into the Rust app (`tauri/`); see [`tauri/README.md`](tauri/README.md) for the Electron 0.6.1 freeze policy. `ci.yml` runs `static` and the Rust app (`tauri.yml`) on pull requests. Tauri writes only to `%APPDATA%\bridgecast-tauri` (never `%APPDATA%\bridgecast`).
 4. **Live-show safety:** **Never black, never desktop** on any output (fall back to the slide PNG or hold the last good frame). **Never kill an unowned `POWERPNT.EXE`**, and never auto-kill a hung `POWERPNT.EXE` even if Bridgecast launched it.
 5. **Neutrals are Untitled's (owner, 2026-12-23):** the neutral tokens in `src/renderer/src/styles/tokens.css` point at the Untitled roles in `untitled-theme.css`. No slightly blue greys (`neutral-colours.test.ts` fails on one). `PANEL.dark` in `appearance.ts` must equal the dark `--panel`. Never retune the palette without the owner's yes.
 6. **Git hygiene:** commit with `git -c user.name="Gerson Sebastian" -c user.email="sebastiangerson24@gmail.com" commit ...`, no AI attribution, stage only your own files, never commit native build output, OMT binaries, or `.superpowers/`.

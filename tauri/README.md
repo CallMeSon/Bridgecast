@@ -1,9 +1,11 @@
-# Bridgecast on Tauri 2 (migration in progress)
+# Bridgecast on Tauri 2
 
-The Rust/Tauri version of Bridgecast, migrated in phases (owner decision 2026-12-18). It reuses
-the React renderer in `src/renderer/` unchanged behind a Tauri `window.api` adapter. **The Electron
-app stays the product** until this app passes every e2e suite and acceptance criterion and the
-owner has used it at a real event. Windows first.
+The Rust/Tauri version of Bridgecast (`tauri/`), sharing the React renderer in `src/renderer/`
+behind a Tauri `window.api` adapter. Windows first.
+
+Electron stands still at 0.6.1 (owner decision, 2 January 2027). New work goes into the Rust app.
+An emergency repair of Electron starts from the tag `v0.6.1` with that tag's own workflows. The
+Electron code is removed after the Rust app has gone well at a real event.
 
 This folder builds on its own. It does not change how the Electron app builds, tests or releases:
 the root `npm ci`, `npm run build`, `npm test`, `npm run lint` and electron-builder ignore it.

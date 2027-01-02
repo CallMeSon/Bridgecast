@@ -51,9 +51,55 @@ async function until(ask, ms = 20_000, every = 100) {
 
 const clicks = []
 const refusals = []
+const prepState = { a: {}, b: {} }
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/click')) clicks.push(Number(req.url.split('?')[1]))
   if (req.url.startsWith('/refused')) refusals.push(decodeURIComponent(req.url.split('?')[1]))
+  if (req.url.startsWith('/prep-state')) {
+    const q = new URL(req.url, 'http://127.0.0.1').searchParams
+    const who = q.get('who') === 'b' ? 'b' : 'a'
+    const entry = Object.fromEntries(q.entries())
+    const seq = Number(entry.seq || 0)
+    const cur = prepState[who] ?? {}
+    if (seq >= Number(cur.seq || 0)) prepState[who] = Object.assign(cur, entry)
+    res.writeHead(200, { 'content-type': 'text/plain', connection: 'close' })
+    res.end('ok')
+    return
+  }
+  if (req.url.startsWith('/prep')) {
+    const u = new URL(req.url, 'http://127.0.0.1')
+    const who = u.searchParams.get('who') || 'a'
+    res.writeHead(200, { 'content-type': 'text/html', connection: 'close' })
+    res.end(`<!doctype html><title>Prepare</title><style>
+body { margin: 0; background: #204080; color: #fff; font: 16px sans-serif }
+#btn { position: fixed; left: 80px; top: 40px; width: 160px; height: 50px; cursor: pointer }
+#link { position: fixed; left: 80px; top: 110px; width: 160px; height: 50px; display: block; background: #335; color: #fff }
+#email { position: fixed; left: 80px; top: 180px; width: 320px; height: 48px; font-size: 20px }
+#opendlg { position: fixed; left: 80px; top: 250px; width: 160px; height: 50px }
+#dialog { display: none; position: fixed; left: 500px; top: 200px; padding: 20px; background: #fff; color: #000 }
+#dialog.open { display: block }
+</style>
+<button id="btn">Btn</button>
+<a id="link" href="/prep2?who=${who}">Next</a>
+<input id="email" type="text" autocomplete="off" />
+<button id="opendlg">Dialog</button>
+<div id="dialog" role="dialog">Dialog</div>
+<script>
+let seq = 0
+const send = (p) => fetch('/prep-state?who=${who}&' + new URLSearchParams(p))
+const report = () => {
+  document.body.style.background = innerWidth < 1500 ? '#00ff00' : '#ff0000'
+  send({ seq: ++seq, w: innerWidth, path: location.pathname, email: email.value, dlg: dialog.classList.contains('open') ? '1' : '0' })
+}
+report()
+onresize = report
+setTimeout(report, 600)
+email.oninput = report
+opendlg.onclick = () => { dialog.classList.add('open'); report() }
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { dialog.classList.remove('open'); report() } })
+</script>`)
+    return
+  }
   const [left, right] = req.url === '/swapped' ? ['#0f0', '#f00'] : ['#f00', '#0f0']
   const { width, height } = req.url === '/player' ? PLAYER : { width: 1, height: 1 }
   res.writeHead(200, { 'content-type': 'text/html', connection: 'close' })
@@ -76,8 +122,10 @@ document.querySelector('button').onclick = () =>
 if (location.pathname === '/player') onkeydown = (e) => e.key === 'f' && fullScreen()
 </script>`)
 })
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const base = `http://127.0.0.1:${server.address().port}`
+await new Promise((r) => server.listen(0, r))
+const port = server.address().port
+const base = `http://127.0.0.1:${port}`
+const otherOrigin = `http://localhost:${port}`
 
 /** The page as it is in `png`, read on one row and one column through it, below the button. */
 function pageIn(png) {
@@ -382,6 +430,169 @@ try {
   check(
     await shows(onHdmi, (p, canvas) => whole(p, canvas, true)),
     'Resume web puts the typed page on HDMI'
+  )
+
+  // Real Prepare interactions and per-deck page zoom on 1920x1080 (same origin, off air).
+  await setCanvas(NORMAL)
+  const prepA = await win.evaluate(
+    ([e, u]) => window.api.addWebDeck(e, u, 'Prep A'),
+    [eventId, `${base}/prep?who=a`]
+  )
+  const prepB = await win.evaluate(
+    ([e, u]) => window.api.addWebDeck(e, u, 'Prep B'),
+    [eventId, `${base}/prep?who=b`]
+  )
+  await statusIs(prepA.id, 'ready')
+  await statusIs(prepB.id, 'ready')
+  await win.evaluate((id) => window.api.openPrepare(id), prepA.id)
+  const prepWin = await prepareOf(prepA.id)
+  await prepWin.waitForSelector('.prepare-page')
+  const prepAt = async (x, y) => {
+    const b = await prepWin.locator('.prepare-page').boundingBox()
+    return { x: b.x + (b.width * x) / NORMAL.width, y: b.y + (b.height * y) / NORMAL.height }
+  }
+  const btnPos = await prepAt(160, 65)
+  await prepWin.mouse.move(btnPos.x, btnPos.y)
+  check(
+    await until(
+      async () => (await prepWin.$eval('.prepare-stage', (e) => e.style.cursor)) === 'pointer',
+      5000
+    ),
+    'hovering the button gives the pointer cursor'
+  )
+  const linkPos = await prepAt(160, 135)
+  await prepWin.mouse.click(linkPos.x, linkPos.y)
+  check(
+    await until(async () => (await prepWin.inputValue('#prepare-url')).includes('/prep2'), 10_000),
+    'clicking a link in Prepare updates the address bar'
+  )
+  const backBtn = prepWin.getByRole('button', { name: 'Back', exact: true })
+  check(await backBtn.isEnabled(), 'Back is enabled after the link')
+  await backBtn.click()
+  check(
+    await until(
+      async () => !(await prepWin.inputValue('#prepare-url')).includes('/prep2'),
+      10_000
+    ),
+    'Back returns to /prep'
+  )
+  // 100% preview zoom: pan to the top-left corner, click the email field, type, and close a dialog with Esc.
+  const zoomBtn = prepWin.getByRole('button', { name: /^Preview zoom \d+%/ })
+  await zoomBtn.click()
+  const interactBtn = prepWin.getByRole('button', { name: /^Interact/ })
+  await interactBtn.click()
+  const sc = await prepWin.$eval('.prepare-stage', (e) => {
+    const r = e.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  })
+  for (let i = 0; i < 4; i++) {
+    await prepWin.mouse.move(sc.x - 150, sc.y - 100)
+    await prepWin.mouse.down()
+    await prepWin.mouse.move(sc.x + 150, sc.y + 100, { steps: 6 })
+    await prepWin.mouse.up()
+  }
+  await interactBtn.click()
+  const emailPos = await prepAt(200, 204)
+  await prepWin.mouse.click(emailPos.x, emailPos.y)
+  await prepWin.keyboard.type('ann@example.com')
+  check(
+    await until(() => prepState.a.email === 'ann@example.com', 5000),
+    'a click and typing at 100% land in the email field'
+  )
+  const dlgPos = await prepAt(160, 275)
+  await prepWin.mouse.click(dlgPos.x, dlgPos.y)
+  check(await until(() => prepState.a.dlg === '1', 5000), 'the page dialog is open')
+  await prepWin.keyboard.press('Escape')
+  check(await until(() => prepState.a.dlg === '0', 5000), 'Esc closed the page dialog')
+  check(
+    await prepWin.evaluate(() => document.activeElement?.classList.contains('prepare-interact')),
+    'after Esc the focus is on the Interact button'
+  )
+  // Per-deck page zoom on the same origin survives Reload and navigation, leaves another deck on
+  // the same origin untouched (even while on air), and never flashes 100% zoom on HDMI.
+  check(
+    await until(() => Number(prepState.a.w) === 1920 && Number(prepState.b.w) === 1920, 5000),
+    `pages start at 100% (1920 px: a=${prepState.a.w}, b=${prepState.b.w})`
+  )
+  await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), prepB.id)
+  await win.evaluate(([d, z]) => window.api.setWebZoom(d, z), [prepA.id, 1.5])
+  check(
+    await until(() => Number(prepState.a.w) === 1280, 5000),
+    `150% page zoom gives innerWidth 1280 (${prepState.a.w})`
+  )
+  await sleep(500)
+  check(Number(prepState.b.w) === 1920, 'a second deck on the same origin stays at 100%')
+
+  prepState.a = {}
+  await win.evaluate((d) => window.api.reloadWeb(d), prepA.id)
+  check(
+    await until(() => Number(prepState.a.w) === 1280, 10_000),
+    `150% page zoom kept after Reload (${prepState.a.w})`
+  )
+  check(Number(prepState.b.w) === 1920, 'reloading the zoomed deck leaves the same-origin deck at 100%')
+
+  prepState.a = {}
+  await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [prepA.id, `${base}/prep2?who=a`])
+  check(
+    await until(() => Number(prepState.a.w) === 1280 && prepState.a.path === '/prep2', 10_000),
+    `150% page zoom kept after same-origin navigation (${prepState.a.w})`
+  )
+  prepState.a = {}
+  await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [prepA.id, `${otherOrigin}/prep2?who=a`])
+  check(
+    await until(() => Number(prepState.a.w) === 1280 && prepState.a.path === '/prep2', 10_000),
+    `150% page zoom kept after cross-origin navigation (${prepState.a.w})`
+  )
+  check(Number(prepState.b.w) === 1920, 'same-origin deck on air stays at 100% after zoom and navigation')
+
+  // On air at 150%: Reload and cross-origin navigation hold the last frame so HDMI never shows 100% (red).
+  prepState.a = {}
+  await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [prepA.id, `${base}/prep?who=a`])
+  await until(() => Number(prepState.a.w) === 1280, 10_000)
+  await statusIs(prepA.id, 'ready')
+  await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), prepA.id)
+  const midColor = (png) => {
+    const { width, height, data } = decodePng(png)
+    const i = (Math.floor(height * 0.7) * width + Math.floor(width * 0.7)) * 4
+    return [data[i], data[i + 1], data[i + 2]]
+  }
+  const isGreen = ([r, g, b]) => g > 180 && r < 80 && b < 80
+  const isRed = ([r, g, b]) => r > 180 && g < 80 && b < 80
+  await until(async () => {
+    const png = await app.captureWindowPng(HDMI)
+    return png && isGreen(midColor(png))
+  }, 10_000)
+  const stopZoomCast = await app.castWindow(HDMI)
+  prepState.a = {}
+  await win.evaluate((d) => window.api.reloadWeb(d), prepA.id)
+  await until(async () => (await state()).webHold, 5000)
+  await until(() => Number(prepState.a.w) === 1280, 10_000)
+  await statusIs(prepA.id, 'ready')
+  await resume()
+  await until(async () => !(await state()).webHold, 5000)
+  await sleep(500)
+  prepState.a = {}
+  await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [prepA.id, `${otherOrigin}/prep2?who=a`])
+  await until(async () => (await state()).webHold, 5000)
+  await until(() => Number(prepState.a.w) === 1280, 10_000)
+  await statusIs(prepA.id, 'ready')
+  await resume()
+  await until(async () => !(await state()).webHold, 5000)
+  await sleep(500)
+  const zoomFrames = (await stopZoomCast()).map((png) => midColor(png))
+  check(
+    zoomFrames.length > 0 && zoomFrames.every((c) => !isRed(c)),
+    `on-air reload and cross-origin navigation never show 100% zoom on HDMI (${zoomFrames.length} frames)`
+  )
+  await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), prepB.id)
+  await sleep(300)
+  await win.evaluate(([d, z]) => window.api.setWebZoom(d, z), [prepA.id, 1])
+  await until(() => Number(prepState.a.w) === 1920, 5000)
+  await app.setContentSizeOf(prepWin.url(), 800, 560)
+  await sleep(600)
+  check(
+    Number(prepState.a.w) === 1920,
+    `the page stays 1920 wide with Prepare at 800x560 (${prepState.a.w})`
   )
 } catch (e) {
   console.log('FAIL - exception:', e?.stack ?? e)

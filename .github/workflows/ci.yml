@@ -1,8 +1,6 @@
-# The gate for main: the Electron app on Windows (the shipping platform) and on Linux, side by side,
-# with fakes for PowerPoint, OMT and NDI. Everything runs also after a failure, so one run tells all.
-# Runs on pull requests and by hand only, not on push to main. Branch protection asks for
-# `check-windows` and `check`. macOS stays manual (mac.yml).
-# The real-media run (test:e2e:all) is local, on the owner's Windows PC.
+# The gate for main: the shared static checks (quick.yml) and the Rust app (tauri.yml), side by
+# side. Runs on non-draft pull requests and by hand, not on push to main. Pull requests that change
+# only Markdown, docs/ or site/ run static only.
 name: CI
 
 on:
@@ -18,75 +16,36 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  PPT_ENGINE_FAKE: '1'
-  PPT_OMT_FAKE: '1'
-  PPT_NDI_FAKE: '1'
-
 jobs:
-  windows:
+  static:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/quick.yml
 
-  suites:
+  changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    name: suites ${{ matrix.group }}
-    runs-on: windows-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # The groups are in e2e/driver/run-suites.mjs.
-        group: [1, 2]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.check.outputs.app }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      # A virtual audio device, so web-sound can measure a web deck with the real web helper.
-      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
-        if: matrix.group == 2
-      - run: npm run test:e2e:ci -- --group=${{ matrix.group }}
+      - id: check
         env:
-          FOCUS_SHOTS: ${{ github.workspace }}\focus-shots
-      # Pictures of focus.mjs; the other group has none.
-      - uses: actions/upload-artifact@v4
-        if: always() && matrix.group == 1
-        with:
-          name: focus-shots
-          path: focus-shots
-          if-no-files-found: ignore
-
-  check-windows:
-    needs: [windows, suites]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: test "${{ needs.windows.result }} ${{ needs.suites.result }}" = "success success"
-
-  check:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: System packages for Electron
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 openbox ffmpeg libreoffice-impress python3-uno fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation
-      - uses: ./.github/actions/setup
-      - name: Feature inventory
-        run: npm run check:features
-      - name: Typecheck
-        if: ${{ !cancelled() }}
-        run: npm run typecheck
-      - name: Unit tests
-        if: ${{ !cancelled() }}
-        run: npm test
-      - name: Lint
-        if: ${{ !cancelled() }}
-        run: npm run lint
-      - name: E2E
-        if: ${{ !cancelled() }}
-        # A larger screen than the biggest window the layout suite asks for (2560x1440), and a
-        # window manager: without one no window ever has focus and popovers close under the tests.
-        run: |
-          xvfb-run -a -s '-screen 0 3840x2160x24' bash -c 'openbox & sleep 2; npm run test:e2e:ci'
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(docs/|site/)|\.[mM][dD]$'; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  tauri:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    uses: ./.github/workflows/tauri.yml

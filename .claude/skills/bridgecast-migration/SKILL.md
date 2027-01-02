@@ -5,15 +5,14 @@ description: Use when working on Electron vs Tauri shell architecture, IPC chann
 
 # Bridgecast Migration & Dual-Shell Parity
 
-Electron (`src/`) is the shipping product until Tauri (`tauri/`) passes every E2E suite, every automated acceptance criterion, and an owner field check at a real event.
+New work goes into the Rust app (`tauri/`); see [`tauri/README.md`](../../../tauri/README.md) for the Electron 0.6.1 freeze policy.
 
 ## 1. Determine target shell before editing
 
 1. **Pure shared logic (`src/shared/`)**: shared by Electron main/renderer and mirrored by Rust crates in `tauri/crates/` (`program-rs`, `settings-rs`, `canvas-rs`, `clicker-rs`, `displays-rs`, `hdmi-plan-rs`, `omt-rs`, `park-rs`, `placement-rs`, `playback-rs`, `popout-rs`, `sections-rs`, `update-rs`, `walk-rs`, `web-rs`, `web-host-rules-rs`, `audio-pipe-rs`; `js-support` holds the helper code every port shares). Keep semantics identical across TS and Rust.
 2. **Renderer (`src/renderer/`)**: one React bundle shared by both shells. Tauri overrides only Electron-specific modules via `tauri/vite.config.ts` (`tauri/src/tauri-api.ts`, `tauri/src/ipc-tauri.ts`, `tauri/src/TauriStreamLayer.tsx` drawn by `painter.ts`, `tauri/src/TauriWebPrecapture.tsx`). Never import Electron or Tauri APIs directly in React components — always go through `window.api`.
 3. **Main process (`src/main/`) vs Rust backend (`tauri/src-tauri/src/`)**: check the task or PR scope before editing.
-   - Shipping bug fix / feature on `main`: edit `src/main/` (and update Tauri if parity is in scope).
-   - Tauri migration task: edit `tauri/src-tauri/` and `tauri/crates/`; **keep Electron green** (`npm run test:e2e:ci`) and **never let Tauri write to `%APPDATA%\bridgecast`** (Tauri uses `%APPDATA%\bridgecast-tauri` until the owner approves cutover).
+   - Backend changes go into `tauri/src-tauri/` and `tauri/crates/` (see [`tauri/README.md`](../../../tauri/README.md) for emergency Electron repairs). **Never let Tauri write to `%APPDATA%\bridgecast`** (Tauri uses `%APPDATA%\bridgecast-tauri` until the owner approves cutover).
 4. **Check `docs/migration/HANDOFF.md`** before starting migration work to see the PR stack, its "Known flaky or failing checks" list, and remaining gaps.
 
 ## 2. Core architecture & invariants (both shells)

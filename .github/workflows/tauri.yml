@@ -1,23 +1,15 @@
 # The Rust (Tauri) app on GitHub: its unit tests, the crash restart test (it kills processes, so it
 # runs only here) and the screen suites of e2e/driver/run-suites.mjs. Fakes stand in for PowerPoint,
 # OMT, NDI, the web helper and the displays. Only the web page job uses the real web helper.
-# ci.yml covers the Electron app.
+# Called by ci.yml on pull requests, and runnable by hand.
 name: Tauri
 
 on:
-  push:
-    branches: ['fix/tauri-**']
-    paths:
-      - .github/workflows/tauri.yml
-      - .github/workflows/tauri-build.yml
-      - e2e/**
-      - tauri/**
-      - src/**
-      - native/web-bridge/**
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: tauri-${{ github.ref }}
+  group: tauri-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
