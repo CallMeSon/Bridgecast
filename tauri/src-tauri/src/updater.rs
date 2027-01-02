@@ -816,14 +816,16 @@ mod tests {
             }
         }
 
-        fn sign(&self, payload: &[u8]) -> String {
+        /// `version`: the version that the signature names, as the Tauri CLI writes it.
+        fn sign(&self, payload: &[u8], version: Option<&str>) -> String {
             let sig = self.keypair.sign(payload);
             let mut sig_bin = Vec::with_capacity(74);
             sig_bin.extend_from_slice(b"Ed");
             sig_bin.extend_from_slice(&self.key_id);
             sig_bin.extend_from_slice(sig.as_ref());
             let sig_b64 = base64::engine::general_purpose::STANDARD.encode(&sig_bin);
-            let trusted = "timestamp:0\tfile:test-installer.exe";
+            let version = version.map_or(String::new(), |v| format!("\tversion:{v}"));
+            let trusted = format!("timestamp:0\tfile:test-installer.exe{version}");
             let mut global_msg = Vec::with_capacity(64 + trusted.len());
             global_msg.extend_from_slice(sig.as_ref());
             global_msg.extend_from_slice(trusted.as_bytes());
@@ -1040,10 +1042,13 @@ mod tests {
 
     fn mock_updater_app() -> tauri::App<tauri::test::MockRuntime> {
         let mut ctx = tauri::test::mock_context(tauri::test::noop_assets());
+        // The settings that ship; the engine brings the test's own key.
+        let conf: Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("parse tauri.conf.json");
         ctx.config_mut()
             .plugins
             .0
-            .insert("updater".into(), json!({ "pubkey": "", "endpoints": [] }));
+            .insert("updater".into(), conf["plugins"]["updater"].clone());
         tauri::test::mock_builder()
             .plugin(tauri_plugin_updater::Builder::new().build())
             .build(ctx)
@@ -1182,7 +1187,7 @@ mod tests {
     fn local_feed_good_update_verifies_signature_and_blocks_install_on_air() {
         let signer = ThrowawaySigner::generate();
         let payload = b"throwaway signed installer payload for Bridgecast Tauri".to_vec();
-        let sig = signer.sign(&payload);
+        let sig = signer.sign(&payload, Some("99.0.0-test.1"));
         let feed = start_local_feed("99.0.0-test.1", &sig, 200, payload);
         let app = mock_updater_app();
         let installs = Arc::new(AtomicUsize::new(0));
@@ -1222,37 +1227,45 @@ mod tests {
         assert_eq!(installs.load(Ordering::SeqCst), 1);
     }
 
+    /// Refused: another file, the signature of an older version, one that names no version.
     #[test]
     fn local_feed_bad_signature_is_refused() {
+        const VERSION: &str = "99.0.0-test.2";
         let signer = ThrowawaySigner::generate();
-        let signed_payload = b"legitimate payload bytes".to_vec();
-        let sig = signer.sign(&signed_payload);
-        let tampered_payload = b"TAMPERED payload bytes!!".to_vec();
-        let feed = start_local_feed("99.0.0-test.2", &sig, 200, tampered_payload);
-        let app = mock_updater_app();
-        let installs = Arc::new(AtomicUsize::new(0));
-        let mut engine = TauriUpdateEngine::new(
-            app.handle().clone(),
-            signer.tauri_pubkey.clone(),
-            feed.base_url.clone(),
-        );
-        engine.dry_run_install = true;
-        engine.install_calls = Arc::clone(&installs);
+        let payload = b"legitimate payload bytes".to_vec();
+        let tampered = b"TAMPERED payload bytes!!".to_vec();
+        for (signed_version, served) in [
+            (Some(VERSION), &tampered),
+            (Some("0.2.0"), &payload),
+            (None, &payload),
+        ] {
+            let sig = signer.sign(&payload, signed_version);
+            let feed = start_local_feed(VERSION, &sig, 200, served.clone());
+            let app = mock_updater_app();
+            let installs = Arc::new(AtomicUsize::new(0));
+            let mut engine = TauriUpdateEngine::new(
+                app.handle().clone(),
+                signer.tauri_pubkey.clone(),
+                feed.base_url.clone(),
+            );
+            engine.dry_run_install = true;
+            engine.install_calls = Arc::clone(&installs);
 
-        let deps = Deps::new();
-        let manager = UpdateManager::new_for_channel(Arc::new(engine), deps, "0.1.0", true);
-        manager.check(false);
-        wait_kind(&manager, "error");
-        assert!(!manager.install());
-        assert!(!manager.prepare_quit());
-        assert_eq!(installs.load(Ordering::SeqCst), 0);
+            let deps = Deps::new();
+            let manager = UpdateManager::new_for_channel(Arc::new(engine), deps, "0.1.0", true);
+            manager.check(false);
+            wait_kind(&manager, "error");
+            assert!(!manager.install());
+            assert!(!manager.prepare_quit());
+            assert_eq!(installs.load(Ordering::SeqCst), 0);
+        }
     }
 
     #[test]
     fn local_feed_broken_download_reports_error() {
         let signer = ThrowawaySigner::generate();
         let payload = b"unused".to_vec();
-        let sig = signer.sign(&payload);
+        let sig = signer.sign(&payload, Some("99.0.0-test.3"));
         let feed = start_local_feed("99.0.0-test.3", &sig, 500, b"server error".to_vec());
         let app = mock_updater_app();
         let mut engine = TauriUpdateEngine::new(
@@ -1539,7 +1552,7 @@ mod tests {
     fn a_download_longer_than_the_check_timeout_still_completes() {
         let signer = ThrowawaySigner::generate();
         let payload = vec![7u8; 48];
-        let sig = signer.sign(&payload);
+        let sig = signer.sign(&payload, Some("99.0.0-test.4"));
         // 12 chunks x 80 ms = ~1 s, far over the 300 ms check timeout.
         let feed = start_feed(
             "99.0.0-test.4",
@@ -1564,7 +1577,7 @@ mod tests {
     fn a_download_that_stops_sending_fails_after_the_stall_timeout() {
         let signer = ThrowawaySigner::generate();
         let payload = vec![7u8; 48];
-        let sig = signer.sign(&payload);
+        let sig = signer.sign(&payload, Some("99.0.0-test.5"));
         let feed = start_feed(
             "99.0.0-test.5",
             &sig,
