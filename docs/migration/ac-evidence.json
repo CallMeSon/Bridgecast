@@ -1572,7 +1572,7 @@
     "missing": "—"
   },
   "AC-047.1": {
-    "tauri": "Read both: `cargo test` `updater::tests::unconfigured_pubkey_disables_updates`; `tauri/src-tauri/src/updater.rs:685`; dev build and BRIDGECAST_NO_UPDATE_CHECK=1 check nothing; updates also stay off until the owner sets the updater public key",
+    "tauri": "Read both: `cargo test` `updater::tests::unconfigured_pubkey_disables_updates`; `tauri/src-tauri/src/updater.rs` `spawn`; dev build, e2e build and BRIDGECAST_NO_UPDATE_CHECK=1 check nothing",
     "missing": "—"
   },
   "AC-047.3": {

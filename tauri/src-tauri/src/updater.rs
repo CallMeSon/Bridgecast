@@ -668,7 +668,7 @@ impl UpdateDeps for RealDeps {
 /// - Without a configured `plugins.updater.pubkey` in `tauri.conf.json`: logs a clear message and
 ///   returns `(None, Some(NO_PUBKEY_MESSAGE))` so updates stay off with a clear reason.
 /// - When configured: runs `TauriUpdateEngine` against GitHub test prereleases (`tauri-v*` +
-///   `latest-tauri.json`).
+///   `latest-tauri.json`); an `e2e` build only against a feed on 127.0.0.1, else `(None, None)`.
 pub fn spawn(
     app: &AppHandle,
     state: &Arc<Mutex<AppState>>,
@@ -692,7 +692,8 @@ pub fn spawn(
     }
 
     // Never contact the internet during automated E2E runs unless explicitly using fake/local feed.
-    let under_e2e = std::env::var("PPT_OUTPUT_DUMP").is_ok();
+    // Several suites run without PPT_OUTPUT_DUMP, so the e2e build itself counts.
+    let under_e2e = cfg!(feature = "e2e") || std::env::var("PPT_OUTPUT_DUMP").is_ok();
     let env_pubkey = if cfg!(feature = "e2e") {
         std::env::var("BRIDGECAST_TAURI_UPDATER_PUBKEY").ok()
     } else {
@@ -1157,11 +1158,24 @@ mod tests {
         );
         assert_ne!(tauri_id, "com.bridgecast.app");
         assert_ne!(tauri_name, "Bridgecast");
-        // No real private or public key committed before the owner sets one.
-        assert_eq!(
-            tauri_conf["plugins"]["updater"]["pubkey"].as_str(),
-            Some("")
-        );
+    }
+
+    #[test]
+    fn the_committed_update_key_is_a_public_key_and_holds_no_secret() {
+        let tauri_conf: Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("parse tauri.conf.json");
+        let base64 = base64::engine::general_purpose::STANDARD;
+        let text = base64
+            .decode(tauri_conf["plugins"]["updater"]["pubkey"].as_str().unwrap())
+            .expect("the key is base64");
+        let text = String::from_utf8(text).expect("the key is text");
+        let [comment, key] = text.lines().collect::<Vec<_>>()[..] else {
+            panic!("a comment and one key expected, got {} lines", text.lines().count());
+        };
+        assert!(comment.starts_with("untrusted comment: minisign public key"));
+        // "Ed", 8 bytes key id and the 32 bytes of the public key. A secret key has 158 bytes.
+        let key = base64.decode(key).expect("the key's second line is base64");
+        assert_eq!((key.len(), &key[..2]), (42, &b"Ed"[..]));
     }
 
     #[test]

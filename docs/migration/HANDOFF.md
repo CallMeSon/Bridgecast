@@ -49,7 +49,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 
 1. The `new-event.mjs` "Target crashed" was a deadlock, fixed in `migrate/p1s4-4k-crash`: nothing that holds the state lock may ask Tauri about screens or windows (`tauri/src-tauri/src/screen.rs`).
 2. `journey-show.mjs` runs on Tauri (`npm run test:e2e:tauri -- journey-show`) with a simulated PowerPoint export; its web page matrix needs a real page.
-3. The real update engine is skipped: the owner has to pick the feed and the signing key first.
+3. Releases and in-app updates: [`TAURI-UPDATER.md`](TAURI-UPDATER.md).
 4. Not in scope: Linux, macOS.
 
 ## Real-run list (one session, owner agrees first)

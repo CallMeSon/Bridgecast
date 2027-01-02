@@ -68,7 +68,6 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
   again; Electron moves them to its built-in browser. `PPT_WEB_BACKEND=electron` leaves web decks
   without pages. No clamped-window warning and no ad blocker fallback (neither app blocks ads in the
   WebView2 helper).
-- No in-app update until you set the updater public key and publish a test release.
 - No `web.log` file; web diagnostics go only to the console, which a release build does not have.
 - The pop-out has no permission-deny handler (AC-045.13).
 - Linux and macOS.

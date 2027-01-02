@@ -1,14 +1,36 @@
-# Tauri Updater: Signing Key and Test Release Guide (Owner)
+# Tauri app: releases and updates
 
 The Tauri build (`Bridgecast Tauri`, identifier `com.bridgecast.tauri`) uses the official
 `tauri-plugin-updater` behind Bridgecast's `update-rs` state machine and update UI. It installs
 into its own folder and stores data in `%APPDATA%\bridgecast-tauri`, never replacing or touching
 the installed Electron `Bridgecast` app.
 
-Updates stay disabled (`unsupported`) until the public key is filled into
-`tauri/src-tauri/tauri.conf.json`.
+## Make a release
 
-## Feed design (GitHub test prereleases)
+1. Set the version in `tauri/package.json`, `tauri/package-lock.json`, `Cargo.toml`, `Cargo.lock`
+   and `tauri.conf.json` (the last three in `tauri/src-tauri/`), and write
+   `tauri/RELEASE_NOTES.md` for it. The notes start with "Bridgecast Tauri <version> " and hold this
+   version only; the release page and the app show them. One line per paragraph or bullet, no HTML.
+2. Merge that into `main`, then start the workflow **Tauri installer** on `main` with `release` on.
+   It stops when the branch is not `main`, when `tauri-v<version>` exists already (a draft counts),
+   when the notes do not name the version, or when the signature of the installer does not fit the
+   public key in `tauri.conf.json` (`scripts/tauri-release.mjs`).
+3. Read the draft prerelease `tauri-v<version>` and publish it. Keep it a prerelease, never Latest.
+   It holds the installer, its `.sig` and `latest-tauri.json`, never `latest.yml`. Installed apps
+   find it once it is published.
+4. Delete old `tauri-v*` releases (below).
+
+With `release` off the same workflow builds an unsigned installer for a test, from any branch.
+
+## The signing key
+
+The owner made the key pair on 2 January 2027. The secret half is the GitHub secret
+`TAURI_SIGNING_PRIVATE_KEY`; it has no password, and only the build step of a release gets it. The
+public half is `plugins.updater.pubkey` in `tauri.conf.json`. `endpoints` stays `[]`, because the
+app looks for the newest release itself. If the secret key is lost or changed, installed apps refuse
+every later update and have to be installed again by hand.
+
+## Feed design (GitHub prereleases)
 
 GitHub's `/releases/latest` endpoint skips prereleases and belongs to the shipping Electron app.
 Instead, `TauriUpdateEngine` queries:
@@ -53,77 +75,3 @@ The 15 s `HTTP_TIMEOUT` limits only the releases listing and the `latest-tauri.j
 installer download has no total limit; it fails only if the connection cannot open or no bytes
 arrive for 30 s. (`tauri-plugin-updater` 2.14.1 already leaves the download without a total limit;
 a test with a slow local feed pins it, so a plugin upgrade that changes it fails the unit tests.)
-
-## 1. Generate the signing keypair (once, on your own PC)
-
-Run from the repo root (choose a strong password and store the private key outside the repo,
-e.g. `%USERPROFILE%\.tauri\bridgecast-tauri.key`):
-
-```powershell
-npx --prefix tauri tauri signer generate -w "$env:USERPROFILE\.tauri\bridgecast-tauri.key"
-```
-
-This creates:
-- `bridgecast-tauri.key` — **private key**. Keep it secret; never commit it to git.
-- `bridgecast-tauri.key.pub` — **public key** (base64 text printed by the command too).
-
-## 2. Back up the private key
-
-Save `bridgecast-tauri.key` and its password in your password manager (and/or an encrypted offline
-backup). If the private key is lost, already-installed Tauri builds cannot verify future updates
-and must be reinstalled by hand.
-
-## 3. Configure the public key in `tauri.conf.json`
-
-Paste the single-line base64 public key string printed by `tauri signer generate` into
-`tauri/src-tauri/tauri.conf.json`:
-
-```json
-"plugins": {
-  "updater": {
-    "pubkey": "<PASTE PUBLIC KEY HERE>",
-    "endpoints": []
-  }
-}
-```
-
-Leave `"endpoints": []` — the engine resolves the newest `tauri-v*` prerelease's
-`latest-tauri.json` URL dynamically at check time.
-
-## 4. Build and sign a Tauri test release locally
-
-In PowerShell, load the private key and password into your current shell only, then build:
-
-```powershell
-$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw "$env:USERPROFILE\.tauri\bridgecast-tauri.key"
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<your password>"
-cd tauri
-npm run tauri:build
-```
-
-Tauri writes the Windows NSIS installer and its `.sig` signature file under
-`C:\Users\PC\.cache\bridgecast-target\release\bundle\nsis\`.
-
-## 5. Publish a GitHub test prerelease (when ready)
-
-Create `latest-tauri.json` pointing at the installer URL with the `.sig` contents:
-
-```json
-{
-  "version": "0.2.0-test.1",
-  "notes": "Short release notes here",
-  "pub_date": "2026-12-21T00:00:00Z",
-  "platforms": {
-    "windows-x86_64": {
-      "signature": "<contents of the .sig file>",
-      "url": "https://github.com/CallMeSon/Bridgecast/releases/download/tauri-v0.2.0-test.1/Bridgecast.Tauri_0.2.0-test.1_x64-setup.exe"
-    }
-  }
-}
-```
-
-Publish with `--prerelease` (never Latest, and never attach `latest.yml` or `latest-linux.yml`):
-
-```powershell
-gh release create tauri-v0.2.0-test.1 --prerelease --title "Bridgecast Tauri 0.2.0-test.1" --notes "Test release" latest-tauri.json "<path-to-setup.exe>" "<path-to-setup.exe.sig>"
-```
