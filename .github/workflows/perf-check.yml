@@ -21,6 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-perf
+          key: perf-check-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
 
       - name: Runner machine info
         shell: pwsh

@@ -916,7 +916,7 @@ impl Library {
             events,
             deck_cache: HashMap::new(),
             stale_edits: HashSet::new(),
-            journal_enabled: true,
+            journal_enabled: false,
             events_base_hash,
             journal_pending,
             journal_compact_every: JOURNAL_COMPACT_EVERY,
@@ -3055,6 +3055,7 @@ mod tests {
         }]);
         fs::write(root.join("events.json"), serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
         let mut lib = Library::new(root.clone()).unwrap();
+        lib.set_journal_enabled(true);
         assert_eq!(lib.list_events(), legacy.as_array().unwrap().clone());
         assert_eq!(lib.journal_pending(), 0);
 
@@ -3114,6 +3115,7 @@ mod tests {
         fs::write(root.join("events.json"), &events_before_compact).unwrap();
         fs::write(root.join(JOURNAL_FILE), &journal_with_deck).unwrap();
         let mut revert_lib = Library::new(root.clone()).unwrap();
+        revert_lib.set_journal_enabled(true);
         let _ = revert_lib.remove_deck(&ev_id, &deck_id).unwrap();
         revert_lib.touch_event(&ev_id, 1700000000000).unwrap();
         let reverted_state = revert_lib.list_events();
@@ -3134,6 +3136,7 @@ mod tests {
     fn journal_compatibility_with_electron_and_older_rust() {
         let root = tmp("bc-lib-journal-compat");
         let mut lib = Library::new(root.clone()).unwrap();
+        lib.set_journal_enabled(true);
         let ev = lib.create_event("Sunday", 1_700_000_000_000, None).unwrap();
         let ev_id = ev["id"].as_str().unwrap().to_string();
 
@@ -3164,6 +3167,7 @@ mod tests {
 
         // After compaction, Electron / older Rust sees the exact state.
         let mut lib2 = Library::new(root.clone()).unwrap();
+        lib2.set_journal_enabled(true);
         lib2.restore_deck(&deck_id, &ev_id).unwrap();
         lib2.compact_events().unwrap();
         let legacy_after = Library::load_events_legacy(&root).unwrap();

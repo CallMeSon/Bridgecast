@@ -256,12 +256,14 @@ fn bench_real_broadcast(warmup: usize, iterations: usize) -> Vec<RealBroadcastCa
             .expect("take");
         let on_air_bytes = serde_json::to_string(st.program()).unwrap().len();
 
-        // Build deterministic real actions (every action mutates state).
+        // Build deterministic real actions (balanced 10-op cycle; every op mutates state).
         let actions: Vec<Value> = (0..OPS)
             .map(|i| match i % 10 {
-                0 | 1 | 2 | 3 => json!({ "type": "next" }),
-                4 | 5 => json!({ "type": "prev" }),
-                6 => json!({ "type": "toggleFreeze" }),
+                0 | 1 => json!({ "type": "next" }),
+                2 | 3 => json!({ "type": "prev" }),
+                4 => json!({ "type": "toggleFreeze" }),
+                5 => json!({ "type": "toggleFreeze" }),
+                6 => json!({ "type": "toggleBlack" }),
                 7 => json!({ "type": "toggleBlack" }),
                 8 => json!({ "type": "zoomIn" }),
                 _ => json!({ "type": "zoomReset" }),
