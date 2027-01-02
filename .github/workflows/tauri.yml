@@ -98,7 +98,7 @@ jobs:
           path: target-e2e/debug
       - run: npm run build:web-bridge:win
       # A virtual audio device for web-sound.
-      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
       - run: npm run test:e2e:tauri -- --no-build web-helper web-canvas web-snapshot web-accounts web-sound
         env:
           WEB_ACCOUNTS_ARTIFACTS: e2e-artifacts/web-accounts
@@ -125,7 +125,7 @@ jobs:
         with:
           path: native/ppt-player/target/release/ppt-player-host.exe
           key: ppt-player-host-${{ hashFiles('native/ppt-player/**') }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.host.outputs.cache-hit != 'true'
         with:
           workspaces: native/ppt-player
