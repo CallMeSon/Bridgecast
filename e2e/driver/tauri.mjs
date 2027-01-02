@@ -68,7 +68,7 @@ export async function launchTauriDriver(options = {}) {
   if (process.platform !== 'win32') {
     throw new TauriGapError('platform', 'Tauri E2E driver is Windows-only during phase 1')
   }
-  const { env = {}, quiet = isQuietMode() } = options
+  const { args = [], env = {}, quiet = isQuietMode() } = options
   const bin = resolveTauriBinary({ ...process.env, ...env })
   if (!fs.existsSync(bin)) {
     throw new Error(
@@ -90,7 +90,7 @@ export async function launchTauriDriver(options = {}) {
 
   // The runner turns animations off, and the app reads that at its first render: asking after
   // the page has loaded (emulateMedia) is too late for rows and the thumb already on screen.
-  const browserArgs = [`--remote-debugging-port=${cdpPort}`, '--force-prefers-no-reduced-motion']
+  const browserArgs = [`--remote-debugging-port=${cdpPort}`, '--force-prefers-no-reduced-motion', ...args]
   if (quiet) browserArgs.push('--mute-audio', NO_KEYBOARD_TOOLTIPS)
 
   const childEnv = {

@@ -261,8 +261,6 @@ async function main() {
     check((await deckUrl(deck)) === `${base}/typed`, 'the deck has the typed address')
     await win.getByRole('button', { name: /Resume web/ }).waitFor({ timeout: 5000 })
     check(true, 'the HOLD warning offers Resume web')
-    st = await dispatch({ type: 'resumeWeb' })
-    check(st.webHold === true, 'Resume web is refused while the page is not ready')
     await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'the typed page is ready')
     st = await dispatch({ type: 'resumeWeb' })
@@ -415,25 +413,6 @@ async function main() {
     check(true, 'Shift+D takes the previous deck')
     check((await send()) === false, 'Interact cleared when leaving air: back on air, input is refused')
 
-    // Reload while live: HOLD, B ends HOLD and goes black, B off refused while not ready.
-    await win.evaluate((d) => window.api.reloadWeb(d), deck.id)
-    await waitFor(async () => (await session()).state.webHold, 'HOLD after reload while live')
-    await win.evaluate(() => document.activeElement?.blur())
-    await win.keyboard.press('b')
-    st = await waitFor(
-      async () => ((await session()).state.black ? (await session()).state : null),
-      'B on after HOLD'
-    )
-    check(st.black && !st.webHold, 'B after HOLD goes black and ends HOLD')
-    await win.keyboard.press('b')
-    await sleep(400)
-    st = (await session()).state
-    check(st.black === true, 'B off is refused while the page is not ready')
-    await app.webFrame(deck.id)
-    await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready after reload')
-    await win.keyboard.press('b')
-    await waitFor(async () => !(await session()).state.black, 'B off once ready')
-
     // Sign out is refused while a web page is on air.
     const signOutErr = await win.evaluate(() =>
       window.api.signOutWeb().then(
@@ -472,10 +451,34 @@ async function main() {
     const again = await engine()
     check(again.ready === true, 'the supervisor restarted the helper')
 
+    // Reopened after a crash: no frame seen yet, so Resume web is refused until ready.
+    st = await dispatch({ type: 'resumeWeb' })
+    check(st.webHold === true, 'Resume web is refused while the page is not ready')
+
     await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready again')
     st = await dispatch({ type: 'resumeWeb' })
     check(st.webHold === false && st.shown?.web?.deckId === deck.id, 'Resume web ends HOLD')
+
+    // B after HOLD ends HOLD and turns Black on; B off is refused while the page is not ready.
+    await app.killWebEngine()
+    await waitFor(async () => (await session()).state.webHold, 'HOLD after second helper kill')
+    await waitFor(async () => (await engine())?.ready === true, 'supervisor restarted again')
+    await win.evaluate(() => document.activeElement?.blur())
+    await win.keyboard.press('b')
+    st = await waitFor(
+      async () => ((await session()).state.black ? (await session()).state : null),
+      'B on after HOLD'
+    )
+    check(st.black && !st.webHold, 'B after HOLD goes black and ends HOLD')
+    await win.keyboard.press('b')
+    await sleep(400)
+    st = (await session()).state
+    check(st.black === true, 'B off is refused while the page is not ready')
+    await app.webFrame(deck.id)
+    await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready after black')
+    await win.keyboard.press('b')
+    await waitFor(async () => !(await session()).state.black, 'B off once ready')
 
     // Switching event keeps the live web page on air (and closes off-air pages); taking a slide
     // of the new event closes the old live web page.

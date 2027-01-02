@@ -171,6 +171,12 @@ async function measure(page, name, { scope, outside, tint, top }, theme, accent)
     ['outside', row[start - 2], 3],
     ['inside', row[end + 2], tint ? 2.8 : 3]
   ]) {
+    if (!px) {
+      failures.push(
+        `${where}: missing ${side} pixel (${png.width}x${png.height}, start ${start}, end ${end})`
+      )
+      continue
+    }
     const ratio = contrast(line, px)
     if (ratio < min) failures.push(`${where}: ${ratio.toFixed(2)}:1 ${side} (${px} by ${line})`)
   }
