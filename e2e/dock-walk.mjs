@@ -616,13 +616,27 @@ async function lateLayout(check) {
   try {
     await launch()
     await settle()
+    // Asked as soon as dockview has laid the new size out, before the settle is due.
+    const first = await win.evaluate(() => window.__dock.api().height)
+    await app.setWindowSize('operator', 1280, 720)
+    const early = await win.waitForFunction(
+      (h) =>
+        window.__dock.api().height !== h && {
+          modified: window.__dock.source().modified,
+          why: JSON.stringify(window.__dock.why())
+        },
+      first
+    )
+    const at = await early.jsonValue()
+    check('a resize not yet settled reads as unmodified', !at.modified, at.why)
+    await sleep(1000)
     const before = await win.evaluate(() => {
       const raf = window.requestAnimationFrame.bind(window)
       // Every frame from here on comes after the settle (520 ms).
       window.requestAnimationFrame = (cb) => setTimeout(() => raf(cb), 1000)
       return window.__dock.api().height
     })
-    await app.setWindowSize('operator', 1280, 720)
+    await app.setWindowSize('operator', 1440, 900)
     await sleep(3000)
     const { height, modified, why } = await win.evaluate(() => ({
       height: window.__dock.api().height,
