@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
-/// How long a freshly opened page may take to deliver its first captured frame.
+/// While a page's window gives no picture: how often to look whether it is still the page's window.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(30);
 /// HOLD before navigating waits at most this long for the outputs to pause their stream.
 const HELD_ACK_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -205,18 +205,20 @@ impl WebDeps for RealDeps {
     fn page_changed(&self, deck_id: &str) {
         let Some(host) = self.host() else { return };
         if let Some(frames) = &self.frames {
-            match host
-                .window_id(deck_id)
-                .and_then(|w| w.parse::<isize>().ok())
-            {
+            let window = host.window_id(deck_id);
+            match window.as_ref().and_then(|w| w.parse::<isize>().ok()) {
                 Some(hwnd) => {
                     frames.ensure(deck_id, hwnd);
                     let (frames, host, id) =
                         (Arc::clone(frames), Arc::clone(&host), deck_id.to_string());
                     std::thread::spawn(move || {
-                        if frames.wait_frame(&id, FIRST_FRAME_WAIT) {
-                            host.frame_seen(&id);
+                        // However late it comes: nothing else opens the gate.
+                        while !frames.wait_frame(&id, FIRST_FRAME_WAIT) {
+                            if host.window_id(&id) != window {
+                                return;
+                            }
                         }
+                        host.frame_seen(&id);
                     });
                 }
                 None => frames.release(deck_id),

@@ -640,7 +640,7 @@
     "missing": "—"
   },
   "AC-031.20": {
-    "tauri": "Read both: `tauri/src-tauri/src/lib.rs:1350`; a Prepare window is not an active output, so its frame is ignored",
+    "tauri": "Read both: no window reports a frame to the Rust app; only its own capture of the page's window opens the gate (`tauri/src-tauri/src/web/output.rs`, `page_changed`)",
     "missing": "—"
   },
   "AC-031.21": {

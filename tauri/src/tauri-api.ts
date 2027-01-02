@@ -331,7 +331,8 @@ export function installTauriApi(): void {
     webInput: (deckId, input) => invoke('web_input', { deckId, input }),
     setWebInteract: (deckId, on) => invoke('web_set_interact', { deckId, on }),
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),
-    webFrame: (deckId) => invoke('web_frame', { deckId }),
+    // The app captures the page itself and sees its first picture (`web/output.rs`).
+    webFrame: async () => {},
     webEnded: electronOnly,
     webHeld: (deckId) => invoke('web_held', { deckId }),
     openPrepare: (deckId) => invoke('web_open_prepare', { deckId }),

@@ -613,6 +613,7 @@ impl WebHost {
             }
             PageEvent::Reopened(deck_id) => {
                 self.sound_msg(SoundMsg::Forget);
+                self.new_window(&deck_id);
                 self.deps.page_changed(&deck_id);
             }
             PageEvent::LoginFocus(focused) => {
@@ -787,6 +788,20 @@ impl WebHost {
         }
     }
 
+    /// The page has a new window: a picture of the one before says nothing about it.
+    fn new_window(&self, deck_id: &str) {
+        let event = {
+            let Ok(mut g) = self.inner.lock() else { return };
+            let Some(p) = g.pages.get_mut(deck_id) else {
+                return;
+            };
+            p.frame_seen = false;
+            Self::refresh(deck_id, p)
+        };
+        self.emit(event.into_iter().collect());
+        self.arm_stall(deck_id);
+    }
+
     /// Ready gate: loaded, no failure, and a captured frame has been seen.
     pub fn ready(&self, deck_id: &str) -> bool {
         let Ok(g) = self.inner.lock() else {
@@ -798,7 +813,7 @@ impl WebHost {
             && g.pages.get(deck_id).is_some_and(|p| p.status == "ready")
     }
 
-    /// An app window received a captured frame of the page (ready gate).
+    /// The app captured a picture of the page's window (ready gate).
     pub fn frame_seen(&self, deck_id: &str) {
         let event = {
             let Ok(mut g) = self.inner.lock() else { return };
@@ -1789,6 +1804,20 @@ pub(super) mod tests {
         });
         assert_eq!(host.page_url("a").unwrap(), "https://a.example/other");
         assert!(!host.ready("a"), "no frame yet after the reopen");
+        host.frame_seen("a");
+        assert!(host.ready("a"));
+    }
+
+    #[test]
+    fn a_page_in_a_new_window_is_ready_only_after_a_picture_of_it() {
+        let host = WebHost::new(TestDeps::new(), FakeEngine::new());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
+        host.frame_seen("a");
+        assert!(host.ready("a"));
+        // A helper that hung was replaced: no crash was reported in between.
+        host.on_engine(PageEvent::Reopened("a".into()));
+        assert!(!host.ready("a"), "that was a picture of the old window");
         host.frame_seen("a");
         assert!(host.ready("a"));
     }

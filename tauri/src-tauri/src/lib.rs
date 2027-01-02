@@ -1567,32 +1567,6 @@ async fn web_home(st: State<'_, ManagedState>, deck_id: String) -> Result<(), St
         .map_err(|e| e.to_string())?
 }
 
-/// An app window received a captured frame of the page (ready gate). Only active outputs (or the
-/// operator window when no output is active) count; a Prepare window never opens the ready gate.
-#[tauri::command]
-fn web_frame(
-    window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
-    deck_id: String,
-) -> Result<(), String> {
-    let (host, active) = {
-        let guard = lock_state(&st)?;
-        (guard.web.clone(), outputs_active(&guard))
-    };
-    let role = window_role(window.label());
-    let allowed = web_host_rules_rs::port::frame_sender_allowed(
-        role.to_string(),
-        json!({ "hdmi": active.0, "omt": active.1 }),
-    )
-    .ok()
-    .and_then(|v| v.as_bool())
-    .unwrap_or(false);
-    if allowed && let Some(host) = host {
-        host.frame_seen(&deck_id);
-    }
-    Ok(())
-}
-
 /// An output (or operator) reports it paused the live page's stream during HOLD (`HeldAcks`).
 #[tauri::command]
 fn web_held(
@@ -2490,7 +2464,6 @@ pub fn run() {
             zoom::ui_zoom,
             web_set_interact,
             web_home,
-            web_frame,
             web_held,
             web_open_prepare,
             web_prepare_closing,

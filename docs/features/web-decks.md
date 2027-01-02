@@ -418,6 +418,8 @@
     [auto: web-helper › "web.log names the command once, without an address"]
   - AC-034.31 (Windows) Given a web page or the login window, then the browser does not save passwords in its profile.
     [auto: web-helper › "neither a page nor the login window saves passwords"]
+  - AC-034.32 (Windows, Rust app) Given a helper that died or was replaced, then only a picture of the page's new window opens the ready gate: until then Resume web and B off are refused, whatever an output still reports of the old picture.
+    [auto: web-bridge › "B off is refused while the page is not ready"]
 - Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, src/renderer/src/components/WebLoginDialog.tsx, src/renderer/src/components/GoogleLogo.tsx, tauri/src-tauri/src/web/accounts.rs
 - Tests:
   - src/main/web/web-engine-supervisor.test.ts
@@ -427,6 +429,7 @@
   - tauri/src-tauri/src/web/accounts.rs
   - e2e/web-bridge.mjs › "helper killed while on air: HOLD"
   - e2e/web-bridge.mjs › "the supervisor restarted the helper"
+  - e2e/web-bridge.mjs › "B off is refused while the page is not ready"
   - e2e/web-snapshot.mjs › "a web helper that hangs during a snapshot is replaced"
   - e2e/web-helper.mjs › "a page reloaded while it loads ends on ready, without an error"
   - e2e/web-helper.mjs › "web.log names the command once, without an address"
