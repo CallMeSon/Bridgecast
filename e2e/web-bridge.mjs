@@ -458,9 +458,11 @@ async function main() {
     await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready again')
     st = await dispatch({ type: 'resumeWeb' })
+    console.log(`EV ${Date.now()} test resumeWeb answered`)
     check(st.webHold === false && st.shown?.web?.deckId === deck.id, 'Resume web ends HOLD')
 
     // B after HOLD ends HOLD and turns Black on; B off is refused while the page is not ready.
+    console.log(`EV ${Date.now()} test second kill`)
     await app.killWebEngine()
     await waitFor(async () => (await session()).state.webHold, 'HOLD after second helper kill')
     await waitFor(async () => (await engine())?.ready === true, 'supervisor restarted again')
@@ -471,9 +473,11 @@ async function main() {
       'B on after HOLD'
     )
     check(st.black && !st.webHold, 'B after HOLD goes black and ends HOLD')
+    console.log(`EV ${Date.now()} test presses B off`)
     await win.keyboard.press('b')
     await sleep(400)
     st = (await session()).state
+    console.log(`EV ${Date.now()} test reads black=${st.black}`)
     check(st.black === true, 'B off is refused while the page is not ready')
     await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready after black')

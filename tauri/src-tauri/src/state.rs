@@ -405,6 +405,7 @@ impl AppState {
                     && next["frozen"].as_bool() != Some(true)
                     && !hidden(&next)
                     && !web_ready(id));
+            crate::web::ev(format!("gate {action_type}: refused={refused} ready={} {id}", web_ready(id)));
             if refused {
                 return Ok((self.program.clone(), false, None));
             }

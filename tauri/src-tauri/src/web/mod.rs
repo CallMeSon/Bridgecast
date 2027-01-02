@@ -188,6 +188,11 @@ impl PageStatus {
     }
 }
 
+pub fn ev(s: String) {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    eprintln!("EV {t} app {s}");
+}
+
 struct Page {
     /// Last address asked for (a restart reopens there).
     url: String,
@@ -699,6 +704,7 @@ impl WebHost {
     }
 
     fn nav_started(&self, deck_id: &str) {
+        ev(format!("load started {deck_id}"));
         let event = {
             let Ok(mut g) = self.inner.lock() else { return };
             let Some(p) = g.pages.get_mut(deck_id) else {
@@ -717,6 +723,7 @@ impl WebHost {
     }
 
     fn loaded(&self, deck_id: &str) {
+        ev(format!("page loaded {deck_id}"));
         let (event, name) = {
             let Ok(mut g) = self.inner.lock() else { return };
             let Some(p) = g.pages.get_mut(deck_id) else {
@@ -770,6 +777,7 @@ impl WebHost {
 
     /// The page stopped (the helper died): it is not ready, and HOLD when it is on air.
     fn crashed(&self, deck_id: &str, message: &str) {
+        ev(format!("helper died, frame_seen=false {deck_id}"));
         let event = {
             let Ok(mut g) = self.inner.lock() else { return };
             let Some(p) = g.pages.get_mut(deck_id) else {
@@ -808,6 +816,7 @@ impl WebHost {
             if p.frame_seen {
                 return;
             }
+            ev(format!("frame_seen=true {deck_id} loaded={}", p.loaded));
             p.frame_seen = true;
             p.watcher = None;
             let cleared = p.warning.take().is_some();

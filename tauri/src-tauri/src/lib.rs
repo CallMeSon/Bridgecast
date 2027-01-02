@@ -1587,6 +1587,7 @@ fn web_frame(
     .ok()
     .and_then(|v| v.as_bool())
     .unwrap_or(false);
+    crate::web::ev(format!("web_frame from window {} allowed={allowed} {deck_id}", window.label()));
     if allowed && let Some(host) = host {
         host.frame_seen(&deck_id);
     }
@@ -2027,6 +2028,7 @@ async fn stream_open(
                 .ok()
                 .and_then(|d| d["web"]["url"].as_str().map(ToString::to_string))
                 .unwrap_or_else(|| guard.web_url.clone());
+            crate::web::ev(format!("stream_open window {} page {page_url}", window.label()));
             return Ok(Some(page_url));
         }
         let show = guard.slideshow.clone();
