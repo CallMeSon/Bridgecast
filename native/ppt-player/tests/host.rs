@@ -24,6 +24,9 @@ static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 /// Functional tests run in parallel (`read`); the latency/CPU benchmark runs alone (`write`)
 /// so other tests' video decoders do not skew the 50 ms press-latency measurement on 4-core CI.
 static BENCH_LOCK: RwLock<()> = RwLock::new(());
+/// The player leaves out sound that is more than 100 ms late. Without that, a test runner that
+/// stands still for a moment does not count as a gap.
+const KEEP_LATE_SOUND: (&str, &str) = ("PPT_PLAYER_HOST_TEST_SOUND_LATE_MS", "60000");
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -485,6 +488,60 @@ fn build_pausable_audio_deck() -> Vec<u8> {
     deckcraft_pptx::export(&pres).expect("export pausable audio deck")
 }
 
+/// A moving slide with the sound `wav`: pictures are drawn for as long as it plays. One click
+/// fades a shape in and leaves the sound alone. `silent_around` puts a still, silent slide before
+/// and after it.
+fn build_moving_sound_deck(wav: Vec<u8>, seconds: u32, loops: bool, silent_around: bool) -> Vec<u8> {
+    let raw = std::fs::read(fixture("sample-anim.pptx")).expect("read sample-anim.pptx");
+    let (mut pres, _, _) = deckcraft_pptx::import_report(&raw).expect("import sample-anim.pptx");
+    let media = pres.add_media("sound.wav", "audio/wav", wav).expect("add wav");
+    let mut slide = pres.slides[4].clone();
+    let layout = slide.layout;
+    let s = Arc::make_mut(&mut slide);
+    for shape in &mut s.shapes {
+        if let ShapeKind::Media(clip) = &mut shape.kind {
+            clip.volume = 0.0;
+            clip.loop_play = true;
+        }
+    }
+    s.shapes.push(Shape {
+        id: ShapeId(60),
+        name: "Sound".into(),
+        xfrm: Some(Xfrm::new(20.0, 20.0, 60.0, 60.0)),
+        kind: ShapeKind::Media(MediaClip {
+            media,
+            video: false,
+            autoplay: true,
+            loop_play: loops,
+            volume: 1.0,
+            duration_ms: seconds * 1000,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    if !silent_around {
+        s.shapes.push(Shape {
+            id: ShapeId(61),
+            name: "Box".into(),
+            xfrm: Some(Xfrm::new(100.0, 20.0, 60.0, 60.0)),
+            fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(220, 40, 40)))),
+            ..Default::default()
+        });
+        s.animations.push(Animation {
+            shape: ShapeId(61),
+            class: AnimClass::Entrance,
+            effect: "fade".into(),
+            start: AnimStart::OnClick,
+            duration_ms: 300,
+            ..Default::default()
+        });
+    }
+    let silent = |id| Arc::new(Slide { id: SlideId(id), layout, ..Default::default() });
+    pres.slides = if silent_around { vec![silent(301), slide, silent(302)] } else { vec![slide] };
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export moving sound deck")
+}
+
 #[cfg(unix)]
 fn connect_audio_pipe(path: &str) -> Box<dyn Read + Send> {
     use std::os::unix::net::UnixStream;
@@ -827,7 +884,7 @@ fn shm_picture_matches_render_frame_byte_for_byte_and_never_tears() {
 #[test]
 fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_pictures() {
     let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
-    let mut host = HostProc::spawn(&[]);
+    let mut host = HostProc::spawn(&[KEEP_LATE_SOUND]);
     let t = Duration::from_secs(10);
 
     // 1. Fixture sound match within 20 ms + silence on a silent slide.
@@ -959,37 +1016,32 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
     assert_eq!(host.request("close", json!({"deckId": "pause"}), t)["ok"], json!(true));
     let _ = std::fs::remove_file(&pause_file);
 
-    // 3. A reader that stops reading never slows or blocks the pictures.
+    // 3. A reader that stops reading never blocks the pictures.
+    let moving_file = temp_file("stalled-reader.pptx", &build_moving_sound_deck(sine_wav(5), 5, true, true));
     let open_s = host.request(
         "open",
-        json!({"deckId": "slow", "file": anim_path.to_string_lossy(), "width": 640, "height": 360}),
+        json!({"deckId": "slow", "file": moving_file.to_string_lossy(), "width": 640, "height": 360}),
         t,
     );
     assert_eq!(open_s["ok"], json!(true));
-    let slow_shm = ShmReader::open(open_s["pictures"].as_str().unwrap());
     let _stalled_reader = connect_audio_pipe(open_s["audioPipe"].as_str().unwrap());
-    // Enter Slide 5 (video + audio) and never read from `_stalled_reader`.
-    assert_eq!(host.request("goto", json!({"deckId": "slow", "index": 4}), t)["ok"], json!(true));
-    // Give the audio pipe buffer time to fill completely while nobody reads.
-    thread::sleep(Duration::from_millis(250));
-    let num_start = slow_shm.number();
-    thread::sleep(Duration::from_millis(800));
-    let num_end = slow_shm.number();
-    let pictures_produced = num_end.wrapping_sub(num_start);
-    assert!(
-        pictures_produced >= 20,
-        "stalled audio reader slowed pictures: only {pictures_produced} frames in 800 ms"
-    );
-
+    assert_eq!(host.request("goto", json!({"deckId": "slow", "index": 1}), t)["ok"], json!(true));
+    // There are at most 60 pictures in a second, so 90 take 1.5 s or more. The pipe holds about half
+    // a second of sound: it is full long before the last of them.
+    for n in 1..=90 {
+        host.next_event(t, |e| e["event"] == "picture" && e["deckId"] == "slow")
+            .unwrap_or_else(|| panic!("the stalled reader stopped the pictures after {n}"));
+    }
     drop(_stalled_reader);
-    drop(slow_shm);
+    let _ = std::fs::remove_file(&moving_file);
+
     let _ = host.close_stdin_and_wait(Duration::from_secs(2));
 }
 
 #[test]
 fn hold_waits_until_start_then_plays_from_zero() {
     let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
-    let mut host = HostProc::spawn(&[]);
+    let mut host = HostProc::spawn(&[KEEP_LATE_SOUND]);
     let t = Duration::from_secs(10);
 
     // 1. A held deck with a video on slide 1 gives no second picture and only silence until `start`.
@@ -1010,7 +1062,8 @@ fn hold_waits_until_start_then_plays_from_zero() {
     let pic0 = shm.number();
     assert!(pic0 >= 1, "first picture must exist before open answers");
     let mut pipe = connect_audio_pipe(open["audioPipe"].as_str().unwrap());
-    let _ = host.drain_events();
+    // The event of the first picture follows the answer to `open`.
+    host.next_event(t, |e| e["event"] == "picture").expect("event of the first picture");
 
     let held_audio = read_f32_samples(&mut *pipe, 14_400); // 300 ms while held
     let max_held = held_audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
@@ -1247,6 +1300,195 @@ fn set_volume_scales_mutes_and_restores_smoothly() {
     let status = host.close_stdin_and_wait(Duration::from_secs(2));
     assert!(status.success());
     let _ = std::fs::remove_file(&tone_file);
+}
+
+/// #270: the sound waited for each picture, and what was late by then was left out.
+#[test]
+fn slow_pictures_leave_no_gap_in_the_sound() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    const PICTURE_MS: u32 = 160;
+    const BLOCK: usize = 480;
+    let wav = chirp_wav(4);
+    let clip: Vec<f32> =
+        wav[44..].chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+    let file = temp_file("slow-pictures.pptx", &build_moving_sound_deck(wav, 4, false, false));
+    let t = Duration::from_secs(10);
+
+    for press in [false, true] {
+        let mut host = HostProc::spawn(&[
+            ("PPT_PLAYER_HOST_TEST_SLOW_PICTURE_MS", &PICTURE_MS.to_string()),
+            KEEP_LATE_SOUND,
+        ]);
+        let open = host.request(
+            "open",
+            json!({"deckId": "d", "file": file.to_string_lossy(), "width": 320, "height": 180, "hold": true}),
+            t,
+        );
+        assert_eq!(open["ok"], json!(true), "{open}");
+        let shm = ShmReader::open(open["pictures"].as_str().unwrap());
+        let mut pipe = connect_audio_pipe(open["audioPipe"].as_str().unwrap());
+        // The sound is decoded meanwhile.
+        let held = read_f32_samples(&mut *pipe, 24_000);
+        assert!(held.iter().all(|s| *s == 0.0), "a deck opened in advance is silent");
+
+        let first_picture = shm.number();
+        assert_eq!(host.request("start", json!({"deckId": "d"}), t)["ok"], json!(true));
+        let mut got = read_f32_samples(&mut *pipe, 48_000);
+        if press {
+            host.send_raw(json!({"cmd": "next", "deckId": "d"}));
+        }
+        got.extend(read_f32_samples(&mut *pipe, 4 * 48_000));
+        let pictures = shm.number().wrapping_sub(first_picture);
+        let got: Vec<f32> = got.chunks_exact(2).map(|f| f[0]).collect();
+
+        // One place in the clip for the first sample, then every block must follow on from there.
+        let first = got.iter().position(|s| s.abs() > 1e-4).expect("the clip is heard");
+        let score = |at: usize, from: usize| -> f64 {
+            let (Some(a), Some(b)) = (got.get(at..at + BLOCK), clip.get(from..from + BLOCK)) else { return 0.0 };
+            let dot = |x: &[f32], y: &[f32]| -> f64 {
+                x.iter().zip(y).map(|(p, q)| f64::from(*p) * f64::from(*q)).sum()
+            };
+            dot(a, b) / (dot(a, a) * dot(b, b)).sqrt().max(1e-9)
+        };
+        let skipped = (0..2 * BLOCK)
+            .max_by(|a, b| score(first + BLOCK, a + BLOCK).total_cmp(&score(first + BLOCK, b + BLOCK)))
+            .unwrap();
+        let blocks = (clip.len() - skipped) / BLOCK;
+        let good = (0..blocks).filter(|i| score(first + i * BLOCK, skipped + i * BLOCK) > 0.98).count();
+        let heard = got.chunks(BLOCK).filter(|b| b.iter().any(|s| s.abs() > 1e-4)).count();
+        let share = 100.0 * (good * BLOCK) as f64 / clip.len() as f64;
+        eprintln!(
+            "HOST_SLOW_PICTURES os={} press={press} picture_ms={PICTURE_MS} in_order={share:.1}% heard_ms={} clip_ms=4000 pictures={pictures}",
+            std::env::consts::OS,
+            heard * 10,
+        );
+        assert!(share >= 99.0, "only {share:.1} % of the clip was sent in order, press={press}");
+        assert!(heard <= 402, "sound was sent twice: {} ms of a clip of 4000 ms", heard * 10);
+        // The slow pictures were there, and the sound did not wait for them.
+        assert!((5..=2 * 5000 / PICTURE_MS).contains(&pictures), "{pictures} pictures in 5 s of sound");
+        host.close_stdin_and_wait(Duration::from_secs(2));
+    }
+    let _ = std::fs::remove_file(&file);
+}
+
+/// The sound goes on while a picture is drawn, so a press must end it before the player gets to it.
+#[test]
+fn a_press_ends_the_sound_while_a_picture_is_drawn() {
+    // Alone: it draws 60 pictures per second, and other tests here measure time as well.
+    let _guard = BENCH_LOCK.write().unwrap_or_else(|e| e.into_inner());
+    const ROUNDS: usize = 3;
+    let file = temp_file("press-sound.pptx", &build_moving_sound_deck(sine_wav(5), 5, true, true));
+    let t = Duration::from_secs(10);
+
+    for picture_ms in ["0", "400"] {
+        let mut host = HostProc::spawn(&[("PPT_PLAYER_HOST_TEST_SLOW_PICTURE_MS", picture_ms)]);
+        let open = host.request(
+            "open",
+            json!({"deckId": "d", "file": file.to_string_lossy(), "width": 320, "height": 180}),
+            t,
+        );
+        assert_eq!(open["ok"], json!(true), "{open}");
+        let mut pipe = connect_audio_pipe(open["audioPipe"].as_str().unwrap());
+        let (tx, blocks) = mpsc::channel();
+        thread::spawn(move || {
+            let mut raw = [0u8; 3840];
+            while pipe.read_exact(&mut raw).is_ok() {
+                let samples: Vec<f32> =
+                    raw.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+                if tx.send((Instant::now(), rms(&samples))).is_err() {
+                    break;
+                }
+            }
+        });
+
+        for (name, command) in [
+            ("jump", json!({"cmd": "goto", "deckId": "d", "index": 0})),
+            ("next", json!({"cmd": "next", "deckId": "d"})),
+            ("back", json!({"cmd": "prev", "deckId": "d"})),
+            ("mute", json!({"cmd": "setVolume", "volume": 1.0, "muted": true})),
+            ("volume", json!({"cmd": "setVolume", "volume": 0.25, "muted": false})),
+        ] {
+            let (mut last, mut sent) = (Vec::new(), Vec::new());
+            for _ in 0..ROUNDS {
+                host.request("restoreVolume", json!({}), t);
+                assert_eq!(host.request("goto", json!({"deckId": "d", "index": 1}), t)["ok"], json!(true));
+                // The tone is there at full level: 0.35.
+                let mut loud = 0;
+                while loud < 10 {
+                    let (_, level) = blocks.recv_timeout(t).expect("sound of the slide");
+                    loud = if level > 0.3 { loud + 1 } else { 0 };
+                }
+                // A picture is out, so the next one is being drawn.
+                host.drain_events();
+                host.next_event(t, |e| e["event"] == "picture").expect("the slide moves");
+                while blocks.try_recv().is_ok() {}
+                let pressed = Instant::now();
+                host.send_raw(command.clone());
+                let (mut until, mut old) = (0.0f64, 0);
+                while let Some(left) = Duration::from_millis(600).checked_sub(pressed.elapsed()) {
+                    let Ok((at, level)) = blocks.recv_timeout(left) else { break };
+                    if level > 0.12 {
+                        until = (at - pressed).as_secs_f64() * 1000.0;
+                        old += 10;
+                    }
+                }
+                last.push(until);
+                sent.push(f64::from(old));
+            }
+            let (_, median, _, max) = summarize_ms(&mut last);
+            let (_, sent_median, _, sent_max) = summarize_ms(&mut sent);
+            eprintln!(
+                "HOST_PRESS_SOUND os={} picture_ms={picture_ms} press={name} old_sound_until_ms median={median:.0} max={max:.0} old_sound_sent_ms median={sent_median:.0} max={sent_max:.0}",
+                std::env::consts::OS,
+            );
+            assert!(median < 200.0, "{name}: the old sound went on for {median:.0} ms with pictures of {picture_ms} ms");
+        }
+        host.close_stdin_and_wait(Duration::from_secs(2));
+    }
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn closing_or_a_crash_leaves_no_sound_behind() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let mut host = HostProc::spawn(&[("PPT_PLAYER_HOST_TEST_PANIC_DECK", "bad")]);
+    let t = Duration::from_secs(10);
+    for (deck, command) in [("bad", "next"), ("good", "close")] {
+        let open = host.request(
+            "open",
+            json!({"deckId": deck, "file": fixture("sample-anim.pptx").to_string_lossy(), "width": 320, "height": 180}),
+            t,
+        );
+        assert_eq!(open["ok"], json!(true), "{open}");
+        let mut pipe = connect_audio_pipe(open["audioPipe"].as_str().unwrap());
+        assert_eq!(host.request("goto", json!({"deckId": deck, "index": 4}), t)["ok"], json!(true));
+        let (tx, ended) = mpsc::channel();
+        thread::spawn(move || {
+            let mut raw = [0u8; 3840];
+            while pipe.read_exact(&mut raw).is_ok() {}
+            let _ = tx.send(());
+        });
+        host.request(command, json!({"deckId": deck}), t);
+        ended.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| panic!("{deck}: the sound goes on"));
+        #[cfg(target_os = "linux")]
+        {
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                // Linux keeps 15 letters of a thread name.
+                let left: Vec<String> = std::fs::read_dir(format!("/proc/{}/task", host.pid()))
+                    .expect("threads of the host")
+                    .filter_map(|task| std::fs::read_to_string(task.ok()?.path().join("comm")).ok())
+                    .filter(|name| name.starts_with("ppt-host-audio") || name.starts_with("ppt-player-audi"))
+                    .collect();
+                if left.is_empty() {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "{deck}: threads left behind: {left:?}");
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+    host.close_stdin_and_wait(Duration::from_secs(2));
 }
 
 /// The app takes a missing `ping` answer for a dead player and ends it, with the deck on air.
@@ -1563,6 +1805,20 @@ fn measure_host_latency_still_cpu_and_two_deck_memory() {
     assert!(status.success());
 }
 
+/// Steps of 1 ms found 0.61 here, in a recording without any fault.
+#[test]
+fn best_correlation_finds_a_place_between_two_milliseconds() {
+    let clip: Vec<f32> = chirp_wav(4)[44..]
+        .chunks_exact(2)
+        .flat_map(|b| [f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0; 2])
+        .collect();
+    let start = 7_210 + 27; // 150.2 ms and 27 samples
+    let (corr, offset_ms) =
+        best_correlation(&clip[start * 2..(start + 48_000) * 2], &clip[..3 * 48_000 * 2], 0.2502);
+    assert!(corr > 0.999, "corr={corr:.4}");
+    assert!((offset_ms - 27.0 / 48.0).abs() < 0.03, "offset_ms={offset_ms:.2}");
+}
+
 fn best_correlation(captured: &[f32], reference: &[f32], expected_secs: f64) -> (f64, f64) {
     let win_start = 4_800usize; // 0.1 s into capture
     let win_len = 24_000usize; // 0.5 s
@@ -1594,17 +1850,20 @@ fn best_correlation(captured: &[f32], reference: &[f32], expected_secs: f64) -> 
         }
     };
 
+    // The tone swings up to 700 times per second here. Steps of 1 ms can miss its best place and
+    // settle one swing beside it; 8 samples are an eighth of a swing.
+    const STEP: usize = 8;
     let mut best_coarse = search_lo;
     let mut best_corr = f64::NEG_INFINITY;
-    for off in (search_lo..=search_hi).step_by(48) {
+    for off in (search_lo..=search_hi).step_by(STEP) {
         let c = corr_at(off);
         if c > best_corr {
             best_corr = c;
             best_coarse = off;
         }
     }
-    let fine_lo = best_coarse.saturating_sub(48).max(search_lo);
-    let fine_hi = (best_coarse + 48).min(search_hi);
+    let fine_lo = best_coarse.saturating_sub(STEP).max(search_lo);
+    let fine_hi = (best_coarse + STEP).min(search_hi);
     let mut best_off = best_coarse;
     for off in fine_lo..=fine_hi {
         let c = corr_at(off);

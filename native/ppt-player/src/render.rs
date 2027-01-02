@@ -2,8 +2,8 @@
 //! next-slide backdrop prefetch, and z-ordered live overlay compositing (video and 3D).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 
 use deckcraft_anim::{ShowState, Timeline};
 use deckcraft_model::{
@@ -15,7 +15,7 @@ use deckcraft_render::{Image, ParaState, RenderOpts, ShapeState, SlidePart};
 use crate::cover::{Covers, SlideTimeline};
 
 use crate::layers::{self, Canvas, Layers, Part, Placement};
-use crate::media::SlideMedia;
+use crate::media::{self, SlideMedia};
 use crate::model3d::{Frame3d, Model3dHost};
 use glam::{DAffine2, dvec2};
 
@@ -290,7 +290,7 @@ pub fn render_current(
     pres: &Arc<Presentation>,
     show: &ShowState,
     timeline: &SlideTimeline,
-    media: &mut SlideMedia,
+    media: &Mutex<SlideMedia>,
     models: &mut Model3dHost,
     cache: Option<&mut SlideCache>,
     next_slide: Option<usize>,
@@ -497,7 +497,7 @@ fn collect_z_order_and_live(
     rctx: &resolve::Ctx<'_>,
     parent: DAffine2,
     state_fn: &dyn Fn(ShapeId) -> ShapeState,
-    media: &mut SlideMedia,
+    media: &Mutex<SlideMedia>,
     models: &mut Model3dHost,
     media_t: f64,
     reuse_live: bool,
@@ -556,7 +556,7 @@ fn collect_z_order_and_live(
         }
 
         let live_hit: Option<(LivePixels, [f64; 4])> = if matches!(&s.kind, ShapeKind::Media(c) if c.video) {
-            media
+            media::lock(media)
                 .video_frame_at(s.id, media_t, reuse_live)
                 .map(|(f, crop)| (LivePixels::Video(f), crop))
         } else if models.has_model(slide_idx, s.id) {

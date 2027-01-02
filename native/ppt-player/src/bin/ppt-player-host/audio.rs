@@ -1,26 +1,28 @@
 //! Raw 48 kHz stereo little-endian f32 PCM stream for one open deck.
 //!
 //! Uses a Windows named pipe (`\\.\pipe\bridgecast-ppt-audio-<pid>-<seq>`) on Windows and a Unix
-//! domain socket in the temp directory on Linux and macOS. Pushing samples never blocks the deck
-//! thread: if nobody is connected or the reader falls behind, excess chunks are dropped while
-//! keeping stereo frame boundaries intact.
+//! domain socket in the temp directory on Linux and macOS. The thread that writes also makes the
+//! sound, so neither a slow picture nor a stalled reader ever holds up the other.
 
-use std::collections::VecDeque;
 use std::io;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
-pub const SAMPLE_RATE: u32 = 48_000;
-pub const CHANNELS: usize = 2;
+use ppt_player::Sound;
+
+const SAMPLE_RATE: u32 = 48_000;
+const CHANNELS: usize = 2;
 /// 10 ms chunks (3840 bytes): fits comfortably twice inside macOS's 8 KiB default Unix socket
 /// buffer while keeping audio latency low.
-pub const CHUNK_FRAMES: usize = 480;
-pub const CHUNK_BYTES: usize = CHUNK_FRAMES * CHANNELS * 4;
-/// At most 80 ms queued in user space: strictly larger than `pump_audio`'s 60 ms catch-up burst
-/// (so macOS's 8 KiB Unix socket buffer does not drop chunks during video frames), and cleared
-/// immediately on navigation so steady lead stays 20-30 ms (< 100 ms limit).
-const MAX_QUEUED_CHUNKS: usize = 8;
+const CHUNK_FRAMES: usize = 480;
+const CHUNK_BYTES: usize = CHUNK_FRAMES * CHANNELS * 4;
+const CHUNK: Duration = Duration::from_millis(10);
+/// Sound stays 20-30 ms ahead of the picture (< 100 ms limit).
+const LEAD: Duration = Duration::from_millis(20);
+/// Sound later than this is left out: it would stay behind the picture for good.
+const LATE: Duration = Duration::from_millis(100);
 
 static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -33,6 +35,95 @@ fn samples_to_le_bytes(samples: &[f32]) -> Vec<u8> {
     out
 }
 
+/// Where the sound of a deck stands, shared by the deck thread and the pipe thread.
+pub struct SoundClock {
+    /// When the slide clock shows 0, `None` while the deck is held.
+    pub zero: Option<Instant>,
+    /// The sound up to here is sent.
+    pub sent_until: Instant,
+}
+
+/// What the pipe thread does next.
+enum Next {
+    Send(Vec<u8>),
+    Wait(Duration),
+}
+
+/// Makes the blocks of 10 ms, each when it is due. `true`: a new reader has connected.
+fn blocks(
+    sound: Sound,
+    clock: Arc<Mutex<SoundClock>>,
+    volume_bits: Arc<AtomicU32>,
+) -> impl FnMut(bool) -> Next + Send + 'static {
+    // Lets a test count every block, however slow the computer is.
+    let late = std::env::var("PPT_PLAYER_HOST_TEST_SOUND_LATE_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .map_or(LATE, Duration::from_millis);
+    let mut gain = 0.0;
+    move |connected| {
+        // The deck thread stopped: it drops this pipe next.
+        let Ok(mut clock) = clock.lock() else { return Next::Wait(CHUNK) };
+        let target = f32::from_bits(volume_bits.load(Ordering::Acquire));
+        let now = Instant::now();
+        if connected {
+            gain = target;
+        }
+        if connected || clock.sent_until + late < now {
+            clock.sent_until = now;
+        }
+        let ahead = clock.sent_until.saturating_duration_since(now);
+        if ahead > LEAD {
+            return Next::Wait(ahead - LEAD);
+        }
+        let from = clock.zero.map(|zero| match clock.sent_until.checked_duration_since(zero) {
+            Some(t) => t.as_secs_f64(),
+            None => -(zero - clock.sent_until).as_secs_f64(),
+        });
+        let mixed = from.and_then(|t| sound.mix(t, CHUNK.as_secs_f64(), SAMPLE_RATE));
+        let block = match mixed {
+            Some(mut samples) => {
+                gain = apply_gain_ramp(&mut samples, gain, target);
+                samples_to_le_bytes(&samples)
+            }
+            // Silence is not sent ahead: sound that starts now would have to wait behind it.
+            None if !ahead.is_zero() => return Next::Wait(ahead),
+            None => {
+                gain = target;
+                vec![0; CHUNK_BYTES]
+            }
+        };
+        clock.sent_until += CHUNK;
+        Next::Send(block)
+    }
+}
+
+/// Applies a linear gain ramp across one 10 ms stereo block so volume or mute changes never click.
+fn apply_gain_ramp(samples: &mut [f32], from: f32, to: f32) -> f32 {
+    let frames = samples.len() / 2;
+    if frames == 0 {
+        return from;
+    }
+    if (to - from).abs() <= f32::EPSILON {
+        if to == 0.0 {
+            samples.fill(0.0);
+        } else if (to - 1.0).abs() > f32::EPSILON {
+            for s in samples.iter_mut() {
+                *s *= to;
+            }
+        }
+        return to;
+    }
+    let inv = 1.0 / frames as f32;
+    let delta = to - from;
+    for i in 0..frames {
+        let g = from + delta * ((i + 1) as f32 * inv);
+        samples[i * 2] *= g;
+        samples[i * 2 + 1] *= g;
+    }
+    to
+}
+
 #[cfg(unix)]
 mod platform {
     use super::*;
@@ -41,8 +132,6 @@ mod platform {
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::PathBuf;
-    use std::sync::Condvar;
-    use std::time::Duration;
 
     #[repr(C)]
     struct PollFd {
@@ -64,24 +153,16 @@ mod platform {
         fn poll(fds: *mut PollFd, nfds: Nfds, timeout: i32) -> i32;
     }
 
-    struct Shared {
-        queue: Mutex<VecDeque<Vec<u8>>>,
-        cv: Condvar,
-        connected: AtomicBool,
-        conn_gen: AtomicU64,
-        stop: AtomicBool,
-    }
-
     pub struct AudioPipe {
         path: String,
         sock_path: PathBuf,
         wake_tx: UnixStream,
-        shared: Arc<Shared>,
+        stop: Arc<AtomicBool>,
         worker: Option<JoinHandle<()>>,
     }
 
     impl AudioPipe {
-        pub fn start(on_connect: impl Fn() + Send + Sync + 'static) -> io::Result<Self> {
+        pub fn start(next: impl FnMut(bool) -> Next + Send + 'static) -> io::Result<Self> {
             let pid = std::process::id();
             let seq = NEXT_SEQ.fetch_add(1, Ordering::Relaxed);
             // Keep the filename short so `sun_path` stays well under macOS's 104-byte limit.
@@ -95,59 +176,24 @@ mod platform {
             wake_tx.set_nonblocking(true)?;
             wake_rx.set_nonblocking(true)?;
 
-            let shared = Arc::new(Shared {
-                queue: Mutex::new(VecDeque::with_capacity(MAX_QUEUED_CHUNKS)),
-                cv: Condvar::new(),
-                connected: AtomicBool::new(false),
-                conn_gen: AtomicU64::new(0),
-                stop: AtomicBool::new(false),
-            });
-            let worker_shared = Arc::clone(&shared);
+            let stop = Arc::new(AtomicBool::new(false));
+            let worker_stop = Arc::clone(&stop);
             let worker = std::thread::Builder::new()
                 .name("ppt-host-audio".into())
-                .spawn(move || run_unix(listener, wake_rx, worker_shared, on_connect))?;
+                .spawn(move || run_unix(listener, wake_rx, worker_stop, next))?;
 
             let path = sock_path.to_string_lossy().into_owned();
-            Ok(Self { path, sock_path, wake_tx, shared, worker: Some(worker) })
+            Ok(Self { path, sock_path, wake_tx, stop, worker: Some(worker) })
         }
 
         pub fn path(&self) -> &str {
             &self.path
         }
-
-        pub fn is_connected(&self) -> bool {
-            self.shared.connected.load(Ordering::Acquire)
-        }
-
-        pub fn conn_gen(&self) -> u64 {
-            self.shared.conn_gen.load(Ordering::Acquire)
-        }
-
-        pub fn push_bytes(&self, bytes: Vec<u8>) {
-            if !self.is_connected() || bytes.is_empty() {
-                return;
-            }
-            let mut q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            while q.len() >= MAX_QUEUED_CHUNKS {
-                q.pop_front();
-            }
-            q.push_back(bytes);
-            self.shared.cv.notify_one();
-        }
-
-        pub fn clear_queue(&self) {
-            let mut q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            q.clear();
-        }
     }
 
     impl Drop for AudioPipe {
         fn drop(&mut self) {
-            {
-                let _q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-                self.shared.stop.store(true, Ordering::Release);
-                self.shared.cv.notify_all();
-            }
+            self.stop.store(true, Ordering::Release);
             let _ = self.wake_tx.write(&[1]);
             if let Some(w) = self.worker.take() {
                 let _ = w.join();
@@ -159,55 +205,38 @@ mod platform {
     fn run_unix(
         listener: UnixListener,
         wake_rx: UnixStream,
-        shared: Arc<Shared>,
-        on_connect: impl Fn() + Send + Sync + 'static,
+        stop: Arc<AtomicBool>,
+        mut next: impl FnMut(bool) -> Next,
     ) {
         let listener_fd = listener.as_raw_fd();
         let wake_fd = wake_rx.as_raw_fd();
 
-        while !shared.stop.load(Ordering::Acquire) {
+        while !stop.load(Ordering::Acquire) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     let _ = stream.set_nonblocking(true);
-                    {
-                        let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-                        q.clear();
-                    }
-                    shared.conn_gen.fetch_add(1, Ordering::AcqRel);
-                    shared.connected.store(true, Ordering::Release);
-                    on_connect();
-
                     let stream_fd = stream.as_raw_fd();
-                    let mut pending = Vec::new();
-                    let mut offset = 0usize;
-                    'client: while !shared.stop.load(Ordering::Acquire) {
-                        if offset >= pending.len() {
-                            let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-                            if q.is_empty() && !shared.stop.load(Ordering::Acquire) {
-                                let (guard, _) = shared
-                                    .cv
-                                    .wait_timeout(q, Duration::from_millis(20))
-                                    .unwrap_or_else(|e| e.into_inner());
-                                q = guard;
-                            }
-                            if shared.stop.load(Ordering::Acquire) {
-                                break 'client;
-                            }
-                            let Some(chunk) = q.pop_front() else {
+                    let mut connected = true;
+                    'client: while !stop.load(Ordering::Acquire) {
+                        let block = match next(std::mem::take(&mut connected)) {
+                            Next::Send(block) => block,
+                            Next::Wait(time) => {
+                                let mut fds = [PollFd { fd: wake_fd, events: POLLIN, revents: 0 }];
+                                // SAFETY: `fds` points to 1 valid stack `PollFd` entry.
+                                unsafe {
+                                    poll(fds.as_mut_ptr(), 1, time.as_micros().div_ceil(1000) as i32);
+                                }
                                 continue;
-                            };
-                            pending = chunk;
-                            offset = 0;
-                        }
-                        while offset < pending.len() {
-                            match stream.write(&pending[offset..]) {
+                            }
+                        };
+                        let mut offset = 0usize;
+                        while offset < block.len() {
+                            match stream.write(&block[offset..]) {
                                 Ok(0) => break 'client,
                                 Ok(n) => offset += n,
                                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                                    // Wait for socket writability (or stop) without burning CPU or
-                                    // stalling for a fixed sleep; `push_bytes` caps the queue so
-                                    // pictures are never slowed by a stalled reader.
+                                    // Wait for socket writability (or stop) without burning CPU.
                                     let mut fds = [
                                         PollFd { fd: stream_fd, events: POLLOUT, revents: 0 },
                                         PollFd { fd: wake_fd, events: POLLIN, revents: 0 },
@@ -216,7 +245,7 @@ mod platform {
                                     unsafe {
                                         poll(fds.as_mut_ptr(), 2, 20);
                                     }
-                                    if shared.stop.load(Ordering::Acquire) {
+                                    if stop.load(Ordering::Acquire) {
                                         break 'client;
                                     }
                                 }
@@ -224,10 +253,6 @@ mod platform {
                             }
                         }
                     }
-
-                    shared.connected.store(false, Ordering::Release);
-                    let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-                    q.clear();
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                     let mut fds = [
@@ -349,12 +374,8 @@ mod platform {
     }
 
     struct Shared {
-        queue: Mutex<VecDeque<Vec<u8>>>,
-        connected: AtomicBool,
-        conn_gen: AtomicU64,
         stop: AtomicBool,
         stop_event: Handle,
-        data_event: Handle,
     }
 
     pub struct AudioPipe {
@@ -364,7 +385,7 @@ mod platform {
     }
 
     impl AudioPipe {
-        pub fn start(on_connect: impl Fn() + Send + Sync + 'static) -> io::Result<Self> {
+        pub fn start(next: impl FnMut(bool) -> Next + Send + 'static) -> io::Result<Self> {
             let pid = std::process::id();
             let seq = NEXT_SEQ.fetch_add(1, Ordering::Relaxed);
             let path = format!(r"\\.\pipe\bridgecast-ppt-audio-{pid}-{seq}");
@@ -388,56 +409,22 @@ mod platform {
             }
             let pipe = Handle(raw_pipe);
             let stop_event = create_event(true)?;
-            let data_event = create_event(false)?;
             let io_event = create_event(true)?;
 
             let shared = Arc::new(Shared {
-                queue: Mutex::new(VecDeque::with_capacity(MAX_QUEUED_CHUNKS)),
-                connected: AtomicBool::new(false),
-                conn_gen: AtomicU64::new(0),
                 stop: AtomicBool::new(false),
                 stop_event,
-                data_event,
             });
             let worker_shared = Arc::clone(&shared);
             let worker = std::thread::Builder::new()
                 .name("ppt-host-audio".into())
-                .spawn(move || run_windows(pipe, io_event, worker_shared, on_connect))?;
+                .spawn(move || run_windows(pipe, io_event, worker_shared, next))?;
 
             Ok(Self { path, shared, worker: Some(worker) })
         }
 
         pub fn path(&self) -> &str {
             &self.path
-        }
-
-        pub fn is_connected(&self) -> bool {
-            self.shared.connected.load(Ordering::Acquire)
-        }
-
-        pub fn conn_gen(&self) -> u64 {
-            self.shared.conn_gen.load(Ordering::Acquire)
-        }
-
-        pub fn push_bytes(&self, bytes: Vec<u8>) {
-            if !self.is_connected() || bytes.is_empty() {
-                return;
-            }
-            let mut q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            while q.len() >= MAX_QUEUED_CHUNKS {
-                q.pop_front();
-            }
-            q.push_back(bytes);
-            drop(q);
-            // SAFETY: `data_event` is an owned valid Win32 event handle.
-            unsafe {
-                SetEvent(self.shared.data_event.0);
-            }
-        }
-
-        pub fn clear_queue(&self) {
-            let mut q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            q.clear();
         }
     }
 
@@ -466,10 +453,9 @@ mod platform {
         pipe: Handle,
         io_event: Handle,
         shared: Arc<Shared>,
-        on_connect: impl Fn() + Send + Sync + 'static,
+        mut next: impl FnMut(bool) -> Next,
     ) {
         let stop_h = shared.stop_event.0;
-        let data_h = shared.data_event.0;
         let io_h = io_event.0;
 
         'outer: while !shared.stop.load(Ordering::Acquire) {
@@ -511,26 +497,18 @@ mod platform {
                 }
             }
 
-            {
-                let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-                q.clear();
-            }
-            shared.conn_gen.fetch_add(1, Ordering::AcqRel);
-            shared.connected.store(true, Ordering::Release);
-            on_connect();
-
+            let mut connected = true;
             'client: while !shared.stop.load(Ordering::Acquire) {
-                let chunk = {
-                    let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-                    q.pop_front()
-                };
-                let Some(chunk) = chunk else {
-                    let handles = [stop_h, data_h];
-                    let w = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) };
-                    if w == WAIT_OBJECT_0 {
-                        break 'client;
+                let chunk = match next(std::mem::take(&mut connected)) {
+                    Next::Send(block) => block,
+                    Next::Wait(time) => {
+                        let ms = time.as_micros().div_ceil(1000) as u32;
+                        // SAFETY: `stop_h` is an owned valid Win32 event handle.
+                        unsafe {
+                            WaitForMultipleObjects(1, &stop_h, 0, ms);
+                        }
+                        continue;
                     }
-                    continue;
                 };
 
                 let mut offset = 0usize;
@@ -567,9 +545,6 @@ mod platform {
                             unsafe {
                                 CancelIoEx(pipe.0, &mut ov);
                                 GetOverlappedResult(pipe.0, &mut ov, &mut written, 1);
-                            }
-                            shared.connected.store(false, Ordering::Release);
-                            unsafe {
                                 DisconnectNamedPipe(pipe.0);
                             }
                             break 'outer;
@@ -585,12 +560,9 @@ mod platform {
                 }
             }
 
-            shared.connected.store(false, Ordering::Release);
             unsafe {
                 DisconnectNamedPipe(pipe.0);
             }
-            let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            q.clear();
         }
     }
 }
@@ -598,37 +570,16 @@ mod platform {
 pub struct AudioPipe(platform::AudioPipe);
 
 impl AudioPipe {
-    pub fn start(on_connect: impl Fn() + Send + Sync + 'static) -> io::Result<Self> {
-        Ok(Self(platform::AudioPipe::start(on_connect)?))
+    /// Plays `sound` to whoever connects, until this is dropped.
+    pub fn start(
+        sound: Sound,
+        clock: Arc<Mutex<SoundClock>>,
+        volume_bits: Arc<AtomicU32>,
+    ) -> io::Result<Self> {
+        Ok(Self(platform::AudioPipe::start(blocks(sound, clock, volume_bits))?))
     }
 
     pub fn path(&self) -> &str {
         self.0.path()
-    }
-
-    pub fn is_connected(&self) -> bool {
-        self.0.is_connected()
-    }
-
-    pub fn conn_gen(&self) -> u64 {
-        self.0.conn_gen()
-    }
-
-    pub fn push_samples(&self, samples: &[f32]) {
-        if !self.is_connected() || samples.is_empty() {
-            return;
-        }
-        self.0.push_bytes(samples_to_le_bytes(samples));
-    }
-
-    pub fn push_silence(&self) {
-        if !self.is_connected() {
-            return;
-        }
-        self.0.push_bytes(vec![0u8; CHUNK_BYTES]);
-    }
-
-    pub fn clear_queue(&self) {
-        self.0.clear_queue();
     }
 }
