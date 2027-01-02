@@ -194,8 +194,7 @@ namespace WebBridge
 
             // Pop-ups work just like an off-air page (window.opener stays intact for sign-in flows).
             core.NewWindowRequested += (_, e) => { e.Handled = false; };
-            core.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; };
-            core.DownloadStarting += (_, e) => { e.Cancel = true; };
+            PageWindow.Guard(core);
             core.NavigationStarting += (_, e) =>
             {
                 if (!PageWindow.NavigationAllowed(e.Uri))
@@ -204,10 +203,6 @@ namespace WebBridge
                     return;
                 }
                 if (!editing && !IsDisposed) addressBox.Text = e.Uri ?? "";
-            };
-            core.FrameNavigationStarting += (_, e) =>
-            {
-                if (!PageWindow.FrameAllowed(e.Uri)) e.Cancel = true;
             };
             core.SourceChanged += (_, __) => SyncAddress();
             core.HistoryChanged += (_, __) => SyncNavButtons();

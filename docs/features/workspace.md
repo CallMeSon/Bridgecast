@@ -340,6 +340,8 @@
     [manual: test-checklist › "Dockable layout dan pop-out (Windows)"]
   - AC-045.16 Given Pop out is pressed twice quickly, then only one window opens (no blank second
     window). [none]
+  - AC-045.17 (Windows) Given a window of the Rust app, the console and a pop-out alike, then its
+    page comes with a content security policy: only the app's own scripts run in it. [none]
 - Code: src/main/popout-policy.ts, src/renderer/src/dock/popout-window.ts, src/renderer/src/operator-windows.ts, src/renderer/src/dock/ConsoleContext.tsx
 - Tests:
   - src/main/popout-policy.test.ts
@@ -347,6 +349,7 @@
   - src/renderer/src/dock/window-safety.test.ts
   - tauri/src-tauri/src/popout.rs
   - e2e/popout.mjs › "Program group: header hidden, no tab, no buttons"
+  - e2e/slide-folder.mjs › "runs only the app's own scripts"
 - Manual: docs/test-checklist.md › "UI library: pop-out, skala dan sentuh (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 

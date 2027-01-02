@@ -71,6 +71,12 @@ const ORIGINS: [&str; 3] = [
     "tauri://localhost",
     "http://localhost:1420",
 ];
+/// `vite dev` counts only while developing and in the e2e build (`e2e/focus.mjs`).
+const WITH_VITE: bool = tauri::is_dev() || cfg!(feature = "e2e");
+
+fn origins(with_vite: bool) -> &'static [&'static str] {
+    if with_vite { &ORIGINS } else { &ORIGINS[..2] }
+}
 
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 
@@ -82,12 +88,12 @@ pub fn is_app_origin(url: &url::Url) -> bool {
         url.host_str().unwrap_or(""),
         url.port().map_or(String::new(), |p| format!(":{p}"))
     );
-    ORIGINS.contains(&origin.as_str())
+    origins(WITH_VITE).contains(&origin.as_str())
 }
 
 /// True when `url` is the pop-out page of this app.
 pub fn is_popout(url: &str) -> bool {
-    ORIGINS.iter().any(|o| {
+    origins(WITH_VITE).iter().any(|o| {
         popout_rs::port::is_popout_url(url.to_string(), Some((*o).to_string())).unwrap_or(false)
     })
 }
@@ -374,5 +380,20 @@ mod tests {
         assert!(!is_popout("https://example.com/popout.html"));
         assert!(!is_popout("http://tauri.localhost.evil.com/popout.html"));
         assert!(!is_popout("about:blank"));
+    }
+
+    #[test]
+    fn only_the_app_s_own_pages_are_the_app() {
+        let app = |url: &str| is_app_origin(&url.parse().expect(url));
+        assert!(app("http://tauri.localhost/index.html#/prepare?deck=a"));
+        assert!(app("tauri://localhost/index.html"));
+        assert!(app("http://localhost:1420/index.html"));
+        assert!(!app("https://example.com/"));
+        assert!(!app("http://tauri.localhost.evil.com/index.html"));
+        assert_eq!(
+            origins(false),
+            ["http://tauri.localhost", "tauri://localhost"],
+            "a release build is not served from vite"
+        );
     }
 }

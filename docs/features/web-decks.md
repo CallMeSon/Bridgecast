@@ -51,20 +51,24 @@
     [none]
   - AC-031.22 Given a live page, when it tries to open a popup, then the popup is refused.
     [auto: web › "popup refused while the page is live"]
+    [auto: web-helper › "a page on air opens no window"]
   - AC-031.23 Given a page that is not on air, when it opens a popup, then it opens as a normal window on the operator display (for sign-in); a link that wants a new tab loads in the same page instead.
-    [none]
+    [auto: web-helper › "the same page opens its window off air"]
   - AC-031.24 Given a page, when it asks for camera, microphone, location, notifications, MIDI, USB, HID, serial or clipboard read, then it is denied; full screen and sanitized clipboard writes are allowed.
     [auto: web › "camera request denied"]
+    [auto: web-helper › "a page gets no camera, microphone or location"]
+    [auto: web-helper › "a page reads no clipboard"]
   - AC-031.25 Given popup and camera requests, then nothing on air changes.
     [auto: web › "nothing on air changed after the popup and camera requests"]
   - AC-031.26 Given a web page, then every download is cancelled.
-    [none]
+    [auto: web-helper › "a page starts no download"]
   - AC-031.27 Given a web page, then ads and trackers are blocked as best effort; `PPT_ADBLOCK=0` turns it off, and a failure (no network on first run, a bad cache) leaves the page working unblocked.
     [none]
   - AC-031.28 Given a web page on air, when the operator signs out of all websites, then it is refused with exactly "Take another deck first, then sign out."; with no web page on air it asks "Sign out of all websites on this PC? Web decks will reload.", clears the profile's storage and cache, and reloads the pages.
     [manual: test-checklist › "Deck web (browser source)"]
   - AC-031.29 Given a web page, then only http and https documents load in the main frame (mail, app, file, javascript and data URLs are blocked); subframes may also hold about:, blob: and data: documents.
-    [none]
+    [auto: web-helper › "a page cannot leave http and https"]
+    [auto: web-helper › "a deck with another kind of address is refused"]
   - AC-031.30 Given two web decks, when the page zoom of one changes, then the other deck on the same origin stays at 100% (the zoom is per deck, not per origin).
     [auto: web › "a second deck on the same origin stays at 100%"]
   - AC-031.31 Given a page zoom, then it is saved on the deck and applied again after Reload and after navigation.
@@ -119,6 +123,10 @@
   - e2e/web.mjs › "popup refused while the page is live"
   - e2e/web.mjs › "150% zoom while frozen: innerWidth 1280"
   - e2e/web.mjs › "switching event keeps the live web page on air"
+  - e2e/web-helper.mjs › "a page on air opens no window"
+  - e2e/web-helper.mjs › "a page gets no camera, microphone or location"
+  - e2e/web-helper.mjs › "a page starts no download"
+  - e2e/web-helper.mjs › "a page cannot leave http and https"
   - e2e/web-sound.mjs › "route Local: the page on air is heard once"
   - e2e/web-canvas.mjs › "HDMI gets the page at its new size"
   - e2e/web-canvas.mjs › "a click on full screen fills the Canvas on every output"
@@ -408,6 +416,8 @@
     [auto: web-helper › "lands where it was aimed"]
   - AC-034.30 (Windows) Given a helper that stops answering, then `<userData>/web.log` gets one line with the name of the command that runs and since when, and no address.
     [auto: web-helper › "web.log names the command once, without an address"]
+  - AC-034.31 (Windows) Given a web page or the login window, then the browser does not save passwords in its profile.
+    [auto: web-helper › "neither a page nor the login window saves passwords"]
 - Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, src/renderer/src/components/WebLoginDialog.tsx, src/renderer/src/components/GoogleLogo.tsx, tauri/src-tauri/src/web/accounts.rs
 - Tests:
   - src/main/web/web-engine-supervisor.test.ts
@@ -420,6 +430,7 @@
   - e2e/web-snapshot.mjs › "a web helper that hangs during a snapshot is replaced"
   - e2e/web-helper.mjs › "a page reloaded while it loads ends on ready, without an error"
   - e2e/web-helper.mjs › "web.log names the command once, without an address"
+  - e2e/web-helper.mjs › "neither a page nor the login window saves passwords"
   - e2e/web-accounts.mjs › "a cookie set in the login window of account A is there in a page of A"
   - e2e/web-accounts.mjs › "account A cookie is not in a page of account B"
   - e2e/web-accounts.mjs › "cookie of account A survives a restart"

@@ -648,24 +648,24 @@
     "missing": "A real stalled page"
   },
   "AC-031.22": {
-    "tauri": "Same code: `native/web-bridge/PageWindow.cs:194`",
-    "missing": "A popup from a real live page"
+    "tauri": "Covered: `web-helper` \"a page on air opens no window\" (the real helper)",
+    "missing": "—"
   },
   "AC-031.23": {
-    "tauri": "Same code: `native/web-bridge/PageWindow.cs:192`",
+    "tauri": "Covered: `web-helper` \"the same page opens its window off air\" (the real helper)",
     "missing": "A real sign-in popup"
   },
   "AC-031.24": {
-    "tauri": "Same code: `native/web-bridge/PageWindow.cs:202`; full screen and sanitized clipboard writes raise no permission request in WebView2",
-    "missing": "Permission prompts on a real page"
+    "tauri": "Covered: `web-helper` \"a page gets no camera, microphone or location\", \"a page reads no clipboard\" (the real helper); full screen and sanitized clipboard writes raise no permission request in WebView2",
+    "missing": "—"
   },
   "AC-031.25": {
     "tauri": "Same code: `native/web-bridge/PageWindow.cs:192`; `native/web-bridge/PageWindow.cs:202`; both are answered inside the helper",
     "missing": "—"
   },
   "AC-031.26": {
-    "tauri": "Same code: `native/web-bridge/PageWindow.cs:203`",
-    "missing": "A real download"
+    "tauri": "Covered: `web-helper` \"a page starts no download\" (the real helper)",
+    "missing": "—"
   },
   "AC-031.27": {
     "tauri": "Read both: `src/main/web/adblock.ts:21`; `native/web-bridge/PageWindow.cs:202`; the blocker is installed only in the Electron page window; the WebView2 helper that both apps use on Windows has none, and Tauri has no Electron page window",
@@ -676,8 +676,8 @@
     "missing": "Real accounts are really signed out"
   },
   "AC-031.29": {
-    "tauri": "Same code: `native/web-bridge/PageWindow.cs:208`; `native/web-bridge/PageWindow.cs:219`",
-    "missing": "A real page that tries another scheme"
+    "tauri": "Covered: `web-helper` \"a page cannot leave http and https\", \"a deck with another kind of address is refused\" (the real helper)",
+    "missing": "Frames with another scheme"
   },
   "AC-031.30": {
     "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:867`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; zoom is set on each deck's own helper window",

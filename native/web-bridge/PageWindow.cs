@@ -210,9 +210,7 @@ namespace WebBridge
                 }
                 e.Handled = false;
             };
-            // Deny by default: camera, microphone, location, notifications, clipboard read, ...
-            core.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; };
-            core.DownloadStarting += (_, e) => { e.Cancel = true; };
+            Guard(core);
 
             core.NavigationStarting += (_, e) =>
             {
@@ -226,10 +224,6 @@ namespace WebBridge
                 loaded = false;
                 EmitStatus("loading", null);
                 EmitNav();
-            };
-            core.FrameNavigationStarting += (_, e) =>
-            {
-                if (!FrameAllowed(e.Uri)) e.Cancel = true;
             };
             core.NavigationCompleted += (_, e) =>
             {
@@ -668,7 +662,20 @@ namespace WebBridge
             t.ContinueWith(x => { var _ = x.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
         }
 
-        // ---- navigation rules (same shape as src/main/web/policy.ts) ----
+        // ---- rules for every page (same shape as src/main/web/policy.ts) ----
+
+        /// <summary>What a page may not do, in a web deck's window and in the login window alike.</summary>
+        public static void Guard(CoreWebView2 core)
+        {
+            core.Settings.IsPasswordAutosaveEnabled = false;
+            // Deny by default: camera, microphone, location, notifications, clipboard read, ...
+            core.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; };
+            core.DownloadStarting += (_, e) => { e.Cancel = true; };
+            core.FrameNavigationStarting += (_, e) =>
+            {
+                if (!FrameAllowed(e.Uri)) e.Cancel = true;
+            };
+        }
 
         public static bool NavigationAllowed(string url)
         {
@@ -677,7 +684,7 @@ namespace WebBridge
             return u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps;
         }
 
-        public static bool FrameAllowed(string url)
+        private static bool FrameAllowed(string url)
         {
             Uri u;
             if (!Uri.TryCreate(url ?? "", UriKind.Absolute, out u)) return false;
