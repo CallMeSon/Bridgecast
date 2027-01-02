@@ -1,14 +1,34 @@
-# Unsigned test installer of the Tauri app (manual only), uploaded as a run artifact. No release.
+# The installer of the Tauri app (manual only), uploaded as a run artifact: unsigned, for a test.
+# With `release` on, from main only, it is signed and a draft prerelease waits for the owner
+# (docs/migration/TAURI-UPDATER.md). Nothing is published here.
 name: Tauri installer
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Sign it and make the draft prerelease tauri-v<version> (from main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  may-release:
+    if: inputs.release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # GitHub shows draft releases only to those who may write.
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/tauri-release.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   installer:
+    needs: may-release
+    if: ${{ !cancelled() && (!inputs.release || needs.may-release.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -65,7 +85,12 @@ jobs:
           }
       - name: Installer
         working-directory: tauri
-        run: npx tauri build --config src-tauri/tauri.package.conf.json
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+          SIGNED: '{"bundle":{"createUpdaterArtifacts":${{ inputs.release }}}}'
+        run: npx tauri build --config src-tauri/tauri.package.conf.json --config "$SIGNED"
       - name: Verify installed files and ppt-player-host export
         shell: pwsh
         run: |
@@ -98,7 +123,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bridgecast-tauri-setup
-          path: target-release/release/bundle/nsis/*-setup.exe
+          path: target-release/release/bundle/nsis/*-setup.exe*
           retention-days: 14
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -106,3 +131,24 @@ jobs:
           name: installer-script
           path: ${{ runner.temp }}/installer.nsi
           retention-days: 14
+
+  draft:
+    if: inputs.release
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bridgecast-tauri-setup
+          path: release
+      - name: Check the signature, write the feed, make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/tauri-release.mjs release
+          version=$(jq -r .version tauri/src-tauri/tauri.conf.json)
+          gh release create "tauri-v$version" release/* --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Bridgecast Tauri $version" --notes-file tauri/RELEASE_NOTES.md
